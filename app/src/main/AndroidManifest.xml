@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Hanya paket Minecraft resmi yang boleh dilihat (Android 11+ package visibility). -->
+    <queries>
+        <package android:name="com.mojang.minecraftpe" />
+    </queries>
+
+    <application
+        android:name=".NexoraApp"
+        android:allowBackup="false"
+        android:label="Nexora Bedrock Lite"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Nexora">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,104 @@
+package com.nexora.bedrocklite.compat
+
+import com.nexora.bedrocklite.device.Confidence
+import com.nexora.bedrocklite.device.DeviceClassification
+import com.nexora.bedrocklite.device.DeviceTier
+import com.nexora.bedrocklite.device.GraphicsSupport
+
+/** Ketersediaan fitur di versi game (dari database), terpisah dari kelayakan performa di perangkat. */
+enum class VersionAvailability { NOT_INSTALLED, AVAILABLE, NOT_AVAILABLE, UNKNOWN }
+
+/** Perkiraan heuristik Nexora, bukan persyaratan resmi Mojang. */
+enum class PerformanceOutlook { LIKELY_SMOOTH, UNCERTAIN, UNLIKELY, NOT_ASSESSED }
+
+enum class CompatWarning {
+    NOT_INSTALLED,
+    VERSION_UNREADABLE,
+    VERSION_NOT_IN_DATABASE,
+    DATABASE_EMPTY,
+    NON_STORE_INSTALL,
+    ENTRY_TIER_DEVICE,
+    NO_MODERN_GRAPHICS_API,
+    LIMITED_DEVICE_DATA,
+}
+
+data class CompatibilityReport(
+    val install: MinecraftInstall?,
+    val matchedEntry: VersionEntry?,
+    val versionAvailability: VersionAvailability,
+    val vibrantOutlook: PerformanceOutlook,
+    val warnings: List<CompatWarning>,
+)
+
+class CompatibilityEngine(private val database: CompatDatabase) {
+
+    fun assess(
+        install: MinecraftInstall?,
+        device: DeviceClassification,
+        graphics: GraphicsSupport,
+    ): CompatibilityReport {
+        if (install == null) {
+            return CompatibilityReport(
+                install = null,
+                matchedEntry = null,
+                versionAvailability = VersionAvailability.NOT_INSTALLED,
+                vibrantOutlook = PerformanceOutlook.NOT_ASSESSED,
+                warnings = listOf(CompatWarning.NOT_INSTALLED),
+            )
+        }
+
+        val warnings = mutableListOf<CompatWarning>()
+        if (install.installerHint == InstallerHint.OTHER_INSTALLER) warnings += CompatWarning.NON_STORE_INSTALL
+
+        val version = install.versionName
+        val entry = version?.let(::findEntry)
+        val availability = when {
+            version == null -> {
+                warnings += CompatWarning.VERSION_UNREADABLE
+                VersionAvailability.UNKNOWN
+            }
+            entry == null -> {
+                warnings += if (database.entries.isEmpty()) CompatWarning.DATABASE_EMPTY
+                else CompatWarning.VERSION_NOT_IN_DATABASE
+                VersionAvailability.UNKNOWN
+            }
+            entry.vibrantVisualsAvailable == true -> VersionAvailability.AVAILABLE
+            entry.vibrantVisualsAvailable == false -> VersionAvailability.NOT_AVAILABLE
+            else -> VersionAvailability.UNKNOWN
+        }
+
+        val outlook = if (availability == VersionAvailability.NOT_AVAILABLE) {
+            PerformanceOutlook.NOT_ASSESSED
+        } else {
+            assessPerformance(device, graphics, warnings)
+        }
+
+        return CompatibilityReport(install, entry, availability, outlook, warnings)
+    }
+
+    private fun assessPerformance(
+        device: DeviceClassification,
+        graphics: GraphicsSupport,
+        warnings: MutableList<CompatWarning>,
+    ): PerformanceOutlook {
+        if (device.confidence == Confidence.LIMITED) warnings += CompatWarning.LIMITED_DEVICE_DATA
+        if (graphics == GraphicsSupport.GLES2_OR_LOWER) {
+            warnings += CompatWarning.NO_MODERN_GRAPHICS_API
+            return PerformanceOutlook.UNLIKELY
+        }
+        if (device.tier == DeviceTier.ENTRY) {
+            warnings += CompatWarning.ENTRY_TIER_DEVICE
+            return PerformanceOutlook.UNLIKELY
+        }
+        val optimistic = (device.tier == DeviceTier.MID || device.tier == DeviceTier.HIGH) &&
+            graphics == GraphicsSupport.VULKAN &&
+            device.confidence == Confidence.FULL
+        return if (optimistic) PerformanceOutlook.LIKELY_SMOOTH else PerformanceOutlook.UNCERTAIN
+    }
+
+    /** Prefix cocok pada batas titik ("1.21" cocok "1.21.80", bukan "1.210"); yang terpanjang menang. */
+    internal fun findEntry(versionName: String): VersionEntry? =
+        database.entries
+            .filter { versionName == it.versionPrefix || versionName.startsWith(it.versionPrefix + ".") }
+            .maxByOrNull { it.versionPrefix.length }
+}
