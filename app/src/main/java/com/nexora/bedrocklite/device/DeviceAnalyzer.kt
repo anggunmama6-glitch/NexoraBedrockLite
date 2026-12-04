@@ -10,6 +10,7 @@ import android.os.Environment
 import android.os.PowerManager
 import android.os.StatFs
 import android.view.Display
+import com.nexora.bedrocklite.advisor.MemorySample
 
 /** Mengumpulkan kemampuan perangkat lewat API Android resmi. Tidak ada nilai yang dikarang. */
 class DeviceAnalyzer(private val context: Context) {
@@ -100,6 +101,21 @@ class DeviceAnalyzer(private val context: Context) {
             thermalStatus = thermal,
             classification = classification,
             measuredAtMillis = System.currentTimeMillis(),
+        )
+    }
+
+    /** Pembacaan RAM ringan (tanpa analisis penuh) untuk pemantauan berkala. Null bila Android tidak melaporkan. */
+    fun sampleMemory(nowMillis: Long = System.currentTimeMillis()): MemorySample? {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        if (mi.totalMem <= 0 || mi.availMem < 0) return null
+        val rt = Runtime.getRuntime()
+        return MemorySample(
+            timeMillis = nowMillis,
+            totalMb = mi.totalMem / MB,
+            availableMb = mi.availMem / MB,
+            systemLowMemory = mi.lowMemory,
+            nexoraHeapMb = (rt.totalMemory() - rt.freeMemory()) / MB,
         )
     }
 

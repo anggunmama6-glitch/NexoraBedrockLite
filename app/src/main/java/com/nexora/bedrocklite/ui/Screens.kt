@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -62,6 +63,7 @@ enum class Page(val label: String, val icon: ImageVector) {
     Device("Perangkat", Icons.Filled.Build),
     Compat("Kompatibel", Icons.Filled.CheckCircle),
     Profiles("Profil", Icons.Filled.Settings),
+    Perf("Performa", Icons.Filled.Notifications),
     About("Tentang", Icons.Filled.Info),
 }
 
@@ -92,7 +94,7 @@ fun NexoraRoot(vm: MainViewModel = viewModel()) {
                         selected = page == p,
                         onClick = { page = p },
                         icon = { Icon(p.icon, contentDescription = p.label) },
-                        label = { Text(p.label, fontSize = 11.sp) },
+                        label = { Text(p.label, fontSize = 10.sp, maxLines = 1) },
                     )
                 }
             }
@@ -109,6 +111,7 @@ fun NexoraRoot(vm: MainViewModel = viewModel()) {
                 Page.Device -> DeviceScreen(state, vm::refresh)
                 Page.Compat -> CompatScreen(state, vm::refresh)
                 Page.Profiles -> ProfilesScreen(state, profileActions)
+                Page.Perf -> PerformanceScreen(state, vm::sampleMemory, vm::selectProfile)
                 Page.About -> AboutScreen()
             }
         }

@@ -4,6 +4,16 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexora.bedrocklite.advisor.AdaptiveRecommender
+import com.nexora.bedrocklite.advisor.MemoryAdvisor
+import com.nexora.bedrocklite.advisor.MemoryAssessment
+import com.nexora.bedrocklite.advisor.MemorySample
+import com.nexora.bedrocklite.advisor.Recommendation
+import com.nexora.bedrocklite.advisor.SampleHistory
+import com.nexora.bedrocklite.advisor.ThermalAdvisor
+import com.nexora.bedrocklite.advisor.ThermalEvent
+import com.nexora.bedrocklite.advisor.ThermalMonitor
+import com.nexora.bedrocklite.advisor.ThermalTracker
 import com.nexora.bedrocklite.compat.CompatDatabase
 import com.nexora.bedrocklite.compat.CompatDatabaseParser
 import com.nexora.bedrocklite.compat.CompatibilityEngine
@@ -48,7 +58,22 @@ data class UiState(
     val profiles: ProfilesState = ProfilesState(BuiltInProfiles.BALANCED_ID, emptyList()),
     val profileLoad: LoadReport? = null,
     val profileEvent: ProfileEvent? = null,
+    val memoryHistory: List<MemorySample> = emptyList(),
+    val thermalStatus: Int? = null,
+    val thermalEvents: List<ThermalEvent> = emptyList(),
 )
+
+fun UiState.memoryAssessment(): MemoryAssessment {
+    val last = memoryHistory.lastOrNull()
+    val tier = profileContext?.tier ?: com.nexora.bedrocklite.device.DeviceTier.ENTRY
+    return MemoryAdvisor.assess(last?.totalMb, last?.availableMb, last?.systemLowMemory, tier)
+}
+
+fun UiState.recommendations(): List<Recommendation> {
+    val ctx = profileContext ?: return emptyList()
+    val active = activeProfile() ?: return emptyList()
+    return AdaptiveRecommender.recommend(ctx, memoryAssessment(), ThermalAdvisor.level(thermalStatus), active)
+}
 
 fun UiState.allProfiles(): List<GraphicsProfile> =
     profileContext?.let { BuiltInProfiles.all(it) + profiles.custom } ?: emptyList()
@@ -64,7 +89,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    private val memoryHistory = SampleHistory<MemorySample>(60)
+    private val thermalTracker = ThermalTracker()
+    private val thermalMonitor = ThermalMonitor(app) { status, time ->
+        thermalTracker.onStatus(status, time)
+        _state.update { it.copy(thermalStatus = thermalTracker.currentStatus, thermalEvents = thermalTracker.events()) }
+    }
+
     init {
+        thermalMonitor.start()
         viewModelScope.launch {
             val report = withContext(Dispatchers.IO) { manager.load() }
             _state.update { it.copy(profiles = manager.state(), profileLoad = report) }
@@ -85,8 +118,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 profiles = manager.state(),
                 profileLoad = it.profileLoad,
                 profileEvent = it.profileEvent,
+                memoryHistory = it.memoryHistory,
+                thermalStatus = it.thermalStatus,
+                thermalEvents = it.thermalEvents,
             )
         }
+    }
+
+    /** Dipanggil berkala hanya saat halaman Performa terlihat, agar Nexora tetap ringan. */
+    fun sampleMemory() {
+        viewModelScope.launch {
+            val sample = withContext(Dispatchers.Default) { nexora.deviceAnalyzer.sampleMemory() } ?: return@launch
+            memoryHistory.add(sample)
+            _state.update { it.copy(memoryHistory = memoryHistory.snapshot()) }
+        }
+    }
+
+    override fun onCleared() {
+        thermalMonitor.stop()
+        super.onCleared()
     }
 
     fun launchMinecraft() {
