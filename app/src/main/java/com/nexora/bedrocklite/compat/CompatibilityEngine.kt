@@ -76,6 +76,16 @@ class CompatibilityEngine(private val database: CompatDatabase) {
         return CompatibilityReport(install, entry, availability, outlook, warnings)
     }
 
+    /** Prakiraan murni berbasis perangkat (tidak bergantung pada Minecraft terpasang atau tidak). */
+    fun deviceOutlook(device: DeviceClassification, graphics: GraphicsSupport): PerformanceOutlook = when {
+        graphics == GraphicsSupport.GLES2_OR_LOWER -> PerformanceOutlook.UNLIKELY
+        device.tier == DeviceTier.ENTRY -> PerformanceOutlook.UNLIKELY
+        (device.tier == DeviceTier.MID || device.tier == DeviceTier.HIGH) &&
+            graphics == GraphicsSupport.VULKAN &&
+            device.confidence == Confidence.FULL -> PerformanceOutlook.LIKELY_SMOOTH
+        else -> PerformanceOutlook.UNCERTAIN
+    }
+
     private fun assessPerformance(
         device: DeviceClassification,
         graphics: GraphicsSupport,
@@ -84,16 +94,10 @@ class CompatibilityEngine(private val database: CompatDatabase) {
         if (device.confidence == Confidence.LIMITED) warnings += CompatWarning.LIMITED_DEVICE_DATA
         if (graphics == GraphicsSupport.GLES2_OR_LOWER) {
             warnings += CompatWarning.NO_MODERN_GRAPHICS_API
-            return PerformanceOutlook.UNLIKELY
-        }
-        if (device.tier == DeviceTier.ENTRY) {
+        } else if (device.tier == DeviceTier.ENTRY) {
             warnings += CompatWarning.ENTRY_TIER_DEVICE
-            return PerformanceOutlook.UNLIKELY
         }
-        val optimistic = (device.tier == DeviceTier.MID || device.tier == DeviceTier.HIGH) &&
-            graphics == GraphicsSupport.VULKAN &&
-            device.confidence == Confidence.FULL
-        return if (optimistic) PerformanceOutlook.LIKELY_SMOOTH else PerformanceOutlook.UNCERTAIN
+        return deviceOutlook(device, graphics)
     }
 
     /** Prefix cocok pada batas titik ("1.21" cocok "1.21.80", bukan "1.210"); yang terpanjang menang. */

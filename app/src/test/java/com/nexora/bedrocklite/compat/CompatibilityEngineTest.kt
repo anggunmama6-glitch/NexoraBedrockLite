@@ -101,3 +101,28 @@ class CompatibilityEngineTest {
         assertEquals(PerformanceOutlook.LIKELY_SMOOTH, r.vibrantOutlook)
     }
 }
+
+class DeviceOutlookTest {
+    private fun dev(tier: DeviceTier, c: Confidence = Confidence.FULL) =
+        DeviceClassification(tier, 0, 4, c, emptySet(), false)
+    private val engine = CompatibilityEngine(CompatDatabase.EMPTY)
+
+    @Test fun outlookIsIndependentOfInstallation() {
+        assertEquals(PerformanceOutlook.LIKELY_SMOOTH, engine.deviceOutlook(dev(DeviceTier.MID), GraphicsSupport.VULKAN))
+        assertEquals(PerformanceOutlook.UNCERTAIN, engine.deviceOutlook(dev(DeviceTier.LOW), GraphicsSupport.VULKAN))
+        assertEquals(PerformanceOutlook.UNCERTAIN, engine.deviceOutlook(dev(DeviceTier.HIGH), GraphicsSupport.GLES3_ONLY))
+        assertEquals(PerformanceOutlook.UNLIKELY, engine.deviceOutlook(dev(DeviceTier.ENTRY), GraphicsSupport.VULKAN))
+        assertEquals(PerformanceOutlook.UNLIKELY, engine.deviceOutlook(dev(DeviceTier.HIGH), GraphicsSupport.GLES2_OR_LOWER))
+        assertEquals(PerformanceOutlook.UNCERTAIN, engine.deviceOutlook(dev(DeviceTier.HIGH, Confidence.LIMITED), GraphicsSupport.VULKAN))
+    }
+
+    @Test fun deviceOutlookNeverReturnsNotAssessed() {
+        DeviceTier.entries.forEach { t ->
+            GraphicsSupport.entries.forEach { g ->
+                Confidence.entries.forEach { c ->
+                    assertTrue(engine.deviceOutlook(dev(t, c), g) != PerformanceOutlook.NOT_ASSESSED)
+                }
+            }
+        }
+    }
+}

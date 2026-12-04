@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,10 +29,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexora.bedrocklite.MainViewModel
 import com.nexora.bedrocklite.UiState
+import com.nexora.bedrocklite.activeProfile
 import com.nexora.bedrocklite.compat.CompatWarning
 import com.nexora.bedrocklite.compat.InstallerHint
 import com.nexora.bedrocklite.compat.PerformanceOutlook
@@ -47,7 +49,6 @@ import com.nexora.bedrocklite.compat.VersionAvailability
 import com.nexora.bedrocklite.device.Confidence
 import com.nexora.bedrocklite.device.DeviceTier
 import com.nexora.bedrocklite.device.GraphicsSupport
-import com.nexora.bedrocklite.device.Measured
 import com.nexora.bedrocklite.launch.LaunchResult
 import com.nexora.bedrocklite.ui.theme.BadRed
 import com.nexora.bedrocklite.ui.theme.Background
@@ -60,6 +61,7 @@ enum class Page(val label: String, val icon: ImageVector) {
     Home("Beranda", Icons.Filled.Home),
     Device("Perangkat", Icons.Filled.Build),
     Compat("Kompatibel", Icons.Filled.CheckCircle),
+    Profiles("Profil", Icons.Filled.Settings),
     About("Tentang", Icons.Filled.Info),
 }
 
@@ -67,6 +69,19 @@ enum class Page(val label: String, val icon: ImageVector) {
 fun NexoraRoot(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(Page.Home) }
+    val profileActions = remember(vm) {
+        ProfileActions(
+            onSelect = vm::selectProfile,
+            onDuplicate = vm::duplicateProfile,
+            onSave = vm::saveProfile,
+            onReset = vm::resetProfile,
+            onDelete = vm::deleteProfile,
+            onResetAll = vm::resetAllProfiles,
+            onExport = vm::exportProfileTo,
+            onImport = vm::importProfileFrom,
+            onDismissEvent = vm::dismissProfileEvent,
+        )
+    }
 
     Scaffold(
         containerColor = Background,
@@ -93,6 +108,7 @@ fun NexoraRoot(vm: MainViewModel = viewModel()) {
                 Page.Home -> HomeScreen(state, vm::launchMinecraft, vm::refresh, vm::dismissLaunchResult)
                 Page.Device -> DeviceScreen(state, vm::refresh)
                 Page.Compat -> CompatScreen(state, vm::refresh)
+                Page.Profiles -> ProfilesScreen(state, profileActions)
                 Page.About -> AboutScreen()
             }
         }
@@ -133,6 +149,15 @@ fun HomeScreen(state: UiState, onLaunch: () -> Unit, onRefresh: () -> Unit, onDi
         MeasuredRow("RAM tersedia", device.availableRamMb) { "$it MB" }
         if (device.classification.confidence == Confidence.LIMITED) {
             Text("Sebagian data tidak terukur, kelas perangkat kurang pasti.", color = WarnAmber, fontSize = 12.sp)
+        }
+    }
+
+    state.activeProfile()?.let { p ->
+        NeonCard("Profil grafis aktif") {
+            InfoRow("Profil", p.name)
+            InfoRow("Render distance", "${p.settings.renderDistanceChunks} chunk")
+            InfoRow("Resolusi tekstur maks.", "${p.settings.maxTextureResolution}px")
+            Text("Atur manual di Minecraft; lihat tab Profil.", color = TextDim, fontSize = 11.sp)
         }
     }
 
