@@ -6,17 +6,25 @@ Fungsinya membaca kemampuan perangkat, menilai kompatibilitas Vibrant Visuals se
 **Minecraft tidak dimodifikasi, dibongkar, atau didistribusikan ulang.** Nexora tidak mengontrol renderer atau memori Minecraft
 dan tidak menjanjikan FPS tertentu.
 
-## Status (v0.1.0, batch 1 dari roadmap 1.0.0)
+## Status (v0.3.0 sumber; belum pernah dikompilasi, lihat DEVELOPMENT_PROGRESS.md)
 
 | Modul | Status |
 |---|---|
-| Device Analyzer (RAM, CPU, GL ES, Vulkan, layar, penyimpanan, termal) | Diimplementasi |
-| Klasifikasi perangkat (multi-sinyal, bukan RAM saja) | Diimplementasi + unit test |
-| Compatibility Engine + database versi yang bisa diperbarui | Diimplementasi + unit test |
-| Minecraft Launch Manager (deteksi + buka lewat intent) | Diimplementasi |
-| Dashboard: Beranda, Perangkat, Kompatibel, Tentang | Diimplementasi |
-| GPU renderer string | Belum (butuh konteks GL) |
-| Graphics Profiles, Resource Manager, Memory/Thermal/Frame/Storage | Belum, lihat `DEVELOPMENT_PROGRESS.md` |
+| Device Analyzer | Diimplementasi |
+| Klasifikasi perangkat (multi-sinyal) | Diimplementasi + unit test |
+| Compatibility Engine + database versi | Diimplementasi + unit test |
+| Minecraft Launch Manager | Diimplementasi |
+| Graphics Profile Manager (3 profil bawaan, profil kustom, validasi, simpan, impor/ekspor, reset) | Diimplementasi + unit test |
+| Memory Advisor (sampel berkala, tekanan memori, tips) | Diimplementasi + unit test |
+| Thermal Monitor (status resmi Android, riwayat perubahan) | Diimplementasi + unit test logika; listener Android belum diuji |
+| Adaptive Performance Engine (rekomendasi berbasis aturan) | Diimplementasi + unit test |
+| Dashboard: Beranda, Perangkat, Kompatibel, Profil, Performa, Tentang | Diimplementasi |
+| GPU renderer string | Belum |
+| Frame Analyzer, Storage Manager, Resource Manager | Belum |
+| Diagnostics/Logging, halaman Settings, notifikasi termal | Belum |
+
+Nexora **tidak bisa menerapkan** pengaturan ke Minecraft (tidak ada API resmi). Profil dan rekomendasi adalah saran
+yang diatur manual oleh pengguna; halaman Profil menampilkan panduan langkahnya.
 
 ## Catatan kejujuran data
 - Nilai yang tidak bisa diukur ditampilkan sebagai "Tidak tersedia" beserta alasannya.
