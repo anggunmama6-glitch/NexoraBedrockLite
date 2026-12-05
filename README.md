@@ -1,42 +1,50 @@
 # Nexora Bedrock Lite
 
-Aplikasi pendamping Android (Kotlin + Jetpack Compose) yang terpisah dari Minecraft Bedrock resmi.
-Fungsinya membaca kemampuan perangkat, menilai kompatibilitas Vibrant Visuals secara jujur, dan membuka Minecraft resmi.
+Versi sumber: 0.4.0
 
-**Minecraft tidak dimodifikasi, dibongkar, atau didistribusikan ulang.** Nexora tidak mengontrol renderer atau memori Minecraft
-dan tidak menjanjikan FPS tertentu.
+Aplikasi pendamping Android (Kotlin + Jetpack Compose) yang terpisah dari Minecraft Bedrock resmi. Nexora membaca kemampuan perangkat,
+menilai dukungan Vibrant Visuals berdasarkan bukti, mengelola profil grafis (rekomendasi manual), resource pack dari folder pilihanmu, dan
+membuka Minecraft resmi.
 
-## Status (v0.3.0 sumber; belum pernah dikompilasi, lihat DEVELOPMENT_PROGRESS.md)
+**Minecraft tidak dimodifikasi, dibongkar, atau didistribusikan ulang.** Nexora tidak mengontrol renderer atau memori Minecraft,
+tidak mengukur FPS Minecraft, dan tidak menjanjikan FPS tertentu.
 
-| Modul | Status |
+> Status verifikasi: kode **belum pernah dikompilasi dan tes belum pernah dijalankan** (lihat TESTING.md). Jangan anggap rilis siap.
+
+## Fitur
+| Area | Status |
 |---|---|
-| Device Analyzer | Diimplementasi |
-| Klasifikasi perangkat (multi-sinyal) | Diimplementasi + unit test |
-| Compatibility Engine + database versi | Diimplementasi + unit test |
-| Minecraft Launch Manager | Diimplementasi |
-| Graphics Profile Manager (3 profil bawaan, profil kustom, validasi, simpan, impor/ekspor, reset) | Diimplementasi + unit test |
-| Memory Advisor (sampel berkala, tekanan memori, tips) | Diimplementasi + unit test |
-| Thermal Monitor (status resmi Android, riwayat perubahan) | Diimplementasi + unit test logika; listener Android belum diuji |
-| Adaptive Performance Engine (rekomendasi berbasis aturan) | Diimplementasi + unit test |
-| Dashboard: Beranda, Perangkat, Kompatibel, Profil, Performa, Tentang | Diimplementasi |
-| GPU renderer string | Belum |
-| Frame Analyzer, Storage Manager, Resource Manager | Belum |
-| Diagnostics/Logging, halaman Settings, notifikasi termal | Belum |
+| Device Analyzer (RAM, CPU, GL ES, Vulkan, **renderer GPU via EGL**, layar, penyimpanan, termal) | Diimplementasi, belum diuji di perangkat |
+| Klasifikasi multi-sinyal (bukan RAM saja; renderer perangkat lunak membatasi kelas) | Diimplementasi + unit test |
+| Compatibility Engine + bukti Vibrant (UNKNOWN tidak pernah dianggap didukung) | Diimplementasi + unit test |
+| Database kompatibilitas v2 (klaim wajib bersumber) | Struktur diimplementasi; **isi kosong** |
+| Graphics Profiles (3 bawaan, kustom, validasi, simpan, impor/ekspor, reset) | Diimplementasi + unit test |
+| Resource Manager (SAF, manifest, resolusi, duplikat, impor via Minecraft, hapus terkonfirmasi) | Diimplementasi; SAF belum diuji di perangkat |
+| Storage Manager (analisis + pembersihan aman) | Diimplementasi + unit test |
+| Memory Advisor, Thermal Monitor, notifikasi termal | Diimplementasi; listener/notifikasi belum diuji di perangkat |
+| Adaptive engine (daftar saran + ringkasan profil/render distance/Vibrant) | Diimplementasi + unit test |
+| Frame Analyzer | **Tidak ada pengukuran FPS Minecraft** (tidak ada sumber resmi); tersedia catatan benchmark manual |
+| Diagnostik (log, filter, ekspor) dan Pengaturan | Diimplementasi + unit test logika |
 
-Nexora **tidak bisa menerapkan** pengaturan ke Minecraft (tidak ada API resmi). Profil dan rekomendasi adalah saran
-yang diatur manual oleh pengguna; halaman Profil menampilkan panduan langkahnya.
+Peta halaman: Beranda, Perangkat, Profil, Performa (memori, termal, rekomendasi, benchmark manual), Lainnya -> Kompatibilitas, Sumber Daya &
+Penyimpanan, Diagnostik, Pengaturan, Tentang.
 
-## Catatan kejujuran data
-- Nilai yang tidak bisa diukur ditampilkan sebagai "Tidak tersedia" beserta alasannya.
-- `assets/compat_db.json` sengaja kosong. Isi hanya dari catatan rilis resmi Mojang. Versi yang tidak ada di database
-  ditampilkan sebagai "Belum terverifikasi".
-- "Prakiraan performa" adalah heuristik Nexora, bukan persyaratan resmi Mojang.
+## Perintah
+```
+./gradlew :app:testDebugUnitTest     # tes unit (pemilik)
+python3 tools/static_audit.py        # audit statis ringan (bukan kompilasi)
+python3 tools/check_version.py       # konsistensi versi
+```
+Build dan APK ditangani pemilik. Gradle wrapper belum disertakan.
 
-## Build
-Konfigurasi Gradle di repo ini hanya titik awal; build dan pembuatan APK ditangani pemilik proyek.
-Gradle wrapper belum disertakan (`gradle wrapper` dari mesin pemilik).
+## Versi
+Sumber tunggal: `gradle.properties` (`nexora.versionName`, `nexora.versionCode`). Lihat CHANGELOG.md.
+
+## Dokumen
+ARCHITECTURE.md, TESTING.md, CHANGELOG.md, DEVELOPMENT_PROGRESS.md, docs/COMPATIBILITY_DATA.md.
 
 ## Publikasi ke GitHub
+Repo lokal belum punya remote (tidak ada jaringan/autentikasi saat pengembangan). Setelah membuat repo kosong `NexoraBedrockLite` di akunmu:
 ```
 git remote add origin git@github.com:<akun>/NexoraBedrockLite.git
 git push -u origin main

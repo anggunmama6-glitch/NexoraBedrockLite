@@ -5,7 +5,7 @@ root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'sr
 files = glob.glob(root + '/**/*.kt', recursive=True)
 
 def strip(src):
-    src = re.sub(r'"""[\s\S]*?"""', '""', src)
+    src = re.sub(r'"""[\s\S]*?"""(?!")', '""', src)
     src = re.sub(r'/\*[\s\S]*?\*/', '', src)
     out = []; i = 0
     while i < len(src):
