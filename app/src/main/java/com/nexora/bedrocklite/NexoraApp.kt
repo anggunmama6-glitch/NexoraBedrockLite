@@ -8,6 +8,7 @@ import com.nexora.bedrocklite.benchmark.BenchmarkRepository
 import com.nexora.bedrocklite.device.DeviceAnalyzer
 import com.nexora.bedrocklite.diagnostics.Diagnostics
 import com.nexora.bedrocklite.diagnostics.FileLogSink
+import com.nexora.bedrocklite.diagnostics.LogCategory
 import com.nexora.bedrocklite.launch.MinecraftLaunchManager
 import com.nexora.bedrocklite.profiles.FileProfileStore
 import com.nexora.bedrocklite.profiles.ProfileManager
@@ -29,4 +30,18 @@ class NexoraApp : Application() {
     val storageManager by lazy { NexoraStorageManager(filesDir, cacheDir) }
     val thermalNotifier by lazy { ThermalNotifier(this) }
     val thermalPolicy = ThermalNotificationPolicy()
+
+    /** Mencatat exception yang tidak tertangani (hanya nama kelas) lalu meneruskannya ke handler bawaan; tidak menelan crash. */
+    override fun onCreate() {
+        super.onCreate()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                diagnostics.error(LogCategory.ERROR, "Exception tidak tertangani di thread ${thread.name}", error)
+            } catch (ignored: Throwable) {
+                // Pencatatan tidak boleh mengubah perilaku crash.
+            }
+            previous?.uncaughtException(thread, error)
+        }
+    }
 }
