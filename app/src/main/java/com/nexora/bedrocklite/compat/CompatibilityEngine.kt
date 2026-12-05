@@ -11,6 +11,27 @@ enum class VersionAvailability { NOT_INSTALLED, AVAILABLE, NOT_AVAILABLE, UNKNOW
 /** Perkiraan heuristik Nexora, bukan persyaratan resmi Mojang. */
 enum class PerformanceOutlook { LIKELY_SMOOTH, UNCERTAIN, UNLIKELY, NOT_ASSESSED }
 
+/**
+ * Tingkat bukti dukungan Vibrant Visuals. HANYA [SUPPORTED_VERIFIED] dan [SUPPORTED_USER_CONFIRMED] boleh
+ * membuat Nexora menyarankan untuk mengaktifkannya. Sisanya tidak pernah dianggap terkonfirmasi.
+ */
+enum class VibrantEvidence {
+    /** Database bersumber menyatakan tersedia di versi ini, dan data perangkat cukup. */
+    SUPPORTED_VERIFIED,
+    /** Pengguna sendiri menguji dan mengonfirmasi di versi terpasang (bukan verifikasi Nexora). */
+    SUPPORTED_USER_CONFIRMED,
+    /** Database bersumber menyatakan tidak tersedia di versi ini. */
+    NOT_SUPPORTED,
+    /** Tidak ada bukti ya/tidak untuk versi ini. */
+    UNVERIFIED,
+    /** Data perangkat tidak cukup untuk menilai (sinyal yang hilang dilaporkan di klasifikasi). */
+    INSUFFICIENT_DATA,
+    NOT_INSTALLED,
+}
+
+val VibrantEvidence.allowsEnableRecommendation: Boolean
+    get() = this == VibrantEvidence.SUPPORTED_VERIFIED || this == VibrantEvidence.SUPPORTED_USER_CONFIRMED
+
 enum class CompatWarning {
     NOT_INSTALLED,
     VERSION_UNREADABLE,
@@ -27,6 +48,7 @@ data class CompatibilityReport(
     val matchedEntry: VersionEntry?,
     val versionAvailability: VersionAvailability,
     val vibrantOutlook: PerformanceOutlook,
+    val vibrantEvidence: VibrantEvidence,
     val warnings: List<CompatWarning>,
 )
 
@@ -36,6 +58,7 @@ class CompatibilityEngine(private val database: CompatDatabase) {
         install: MinecraftInstall?,
         device: DeviceClassification,
         graphics: GraphicsSupport,
+        userConfirmedVibrantVersion: String? = null,
     ): CompatibilityReport {
         if (install == null) {
             return CompatibilityReport(
@@ -43,6 +66,7 @@ class CompatibilityEngine(private val database: CompatDatabase) {
                 matchedEntry = null,
                 versionAvailability = VersionAvailability.NOT_INSTALLED,
                 vibrantOutlook = PerformanceOutlook.NOT_ASSESSED,
+                vibrantEvidence = VibrantEvidence.NOT_INSTALLED,
                 warnings = listOf(CompatWarning.NOT_INSTALLED),
             )
         }
@@ -73,7 +97,23 @@ class CompatibilityEngine(private val database: CompatDatabase) {
             assessPerformance(device, graphics, warnings)
         }
 
-        return CompatibilityReport(install, entry, availability, outlook, warnings)
+        val evidence = vibrantEvidence(install, availability, device, userConfirmedVibrantVersion)
+        return CompatibilityReport(install, entry, availability, outlook, evidence, warnings)
+    }
+
+    /** Urutan keputusan: tidak ada game > database menolak > data perangkat kurang > database mengiyakan > konfirmasi pengguna > belum terverifikasi. */
+    fun vibrantEvidence(
+        install: MinecraftInstall?,
+        availability: VersionAvailability,
+        device: DeviceClassification,
+        userConfirmedVersion: String?,
+    ): VibrantEvidence = when {
+        install == null -> VibrantEvidence.NOT_INSTALLED
+        availability == VersionAvailability.NOT_AVAILABLE -> VibrantEvidence.NOT_SUPPORTED
+        device.confidence == Confidence.LIMITED -> VibrantEvidence.INSUFFICIENT_DATA
+        availability == VersionAvailability.AVAILABLE -> VibrantEvidence.SUPPORTED_VERIFIED
+        userConfirmedVersion != null && userConfirmedVersion == install.versionName -> VibrantEvidence.SUPPORTED_USER_CONFIRMED
+        else -> VibrantEvidence.UNVERIFIED
     }
 
     /** Prakiraan murni berbasis perangkat (tidak bergantung pada Minecraft terpasang atau tidak). */

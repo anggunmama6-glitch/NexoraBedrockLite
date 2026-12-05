@@ -102,6 +102,49 @@ class CompatibilityEngineTest {
     }
 }
 
+class VibrantEvidenceTest {
+    private fun install(v: String? = "1.21.80.3") = MinecraftInstall(MINECRAFT_PACKAGE, v, 1L, InstallerHint.GOOGLE_PLAY)
+    private fun dev(c: Confidence = Confidence.FULL) = DeviceClassification(DeviceTier.HIGH, 0, 8, c, emptySet(), false)
+    private fun db(flag: Boolean?) = CompatDatabase(2, "t", listOf(VersionEntry("1.21", flag, null, "https://x.invalid", "2026-01-01")))
+    private fun report(db: CompatDatabase, i: MinecraftInstall? = install(), d: DeviceClassification = dev(), confirmed: String? = null) =
+        CompatibilityEngine(db).assess(i, d, GraphicsSupport.VULKAN, confirmed)
+
+    @Test fun notInstalled() = assertEquals(VibrantEvidence.NOT_INSTALLED, report(db(true), i = null).vibrantEvidence)
+
+    @Test fun verifiedOnlyWhenSourcedDatabaseSaysAvailable() =
+        assertEquals(VibrantEvidence.SUPPORTED_VERIFIED, report(db(true)).vibrantEvidence)
+
+    @Test fun databaseNegativeBeatsEverythingElse() {
+        assertEquals(VibrantEvidence.NOT_SUPPORTED, report(db(false), confirmed = "1.21.80.3").vibrantEvidence)
+        assertEquals(VibrantEvidence.NOT_SUPPORTED, report(db(false), d = dev(Confidence.LIMITED)).vibrantEvidence)
+    }
+
+    @Test fun unknownVersionIsUnverifiedNeverSupported() {
+        assertEquals(VibrantEvidence.UNVERIFIED, report(db(null)).vibrantEvidence)
+        assertEquals(VibrantEvidence.UNVERIFIED, report(CompatDatabase.EMPTY).vibrantEvidence)
+        assertEquals(VibrantEvidence.UNVERIFIED, report(db(true), i = install("1.19.0")).vibrantEvidence)
+    }
+
+    @Test fun unreadableVersionIsUnverified() =
+        assertEquals(VibrantEvidence.UNVERIFIED, report(db(true), i = install(null)).vibrantEvidence)
+
+    @Test fun limitedDeviceDataIsInsufficientEvenIfDatabaseSaysAvailable() {
+        assertEquals(VibrantEvidence.INSUFFICIENT_DATA, report(db(true), d = dev(Confidence.LIMITED)).vibrantEvidence)
+        assertEquals(VibrantEvidence.INSUFFICIENT_DATA, report(CompatDatabase.EMPTY, d = dev(Confidence.LIMITED)).vibrantEvidence)
+    }
+
+    @Test fun userConfirmationAppliesOnlyToExactInstalledVersion() {
+        assertEquals(VibrantEvidence.SUPPORTED_USER_CONFIRMED, report(CompatDatabase.EMPTY, confirmed = "1.21.80.3").vibrantEvidence)
+        assertEquals(VibrantEvidence.UNVERIFIED, report(CompatDatabase.EMPTY, confirmed = "1.21.70.1").vibrantEvidence)
+        assertEquals(VibrantEvidence.UNVERIFIED, report(CompatDatabase.EMPTY, i = install(null), confirmed = "1.21.80.3").vibrantEvidence)
+    }
+
+    @Test fun allowsEnableOnlyForPositiveEvidence() {
+        val allowed = VibrantEvidence.entries.filter { it.allowsEnableRecommendation }
+        assertEquals(listOf(VibrantEvidence.SUPPORTED_VERIFIED, VibrantEvidence.SUPPORTED_USER_CONFIRMED), allowed)
+    }
+}
+
 class DeviceOutlookTest {
     private fun dev(tier: DeviceTier, c: Confidence = Confidence.FULL) =
         DeviceClassification(tier, 0, 4, c, emptySet(), false)

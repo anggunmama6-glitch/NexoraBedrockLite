@@ -1,7 +1,8 @@
 package com.nexora.bedrocklite.profiles
 
 import com.nexora.bedrocklite.compat.PerformanceOutlook
-import com.nexora.bedrocklite.compat.VersionAvailability
+import com.nexora.bedrocklite.compat.VibrantEvidence
+import com.nexora.bedrocklite.compat.allowsEnableRecommendation
 import com.nexora.bedrocklite.device.DeviceTier
 import com.nexora.bedrocklite.device.GraphicsSupport
 
@@ -28,7 +29,8 @@ data class DeviceContext(
     val graphics: GraphicsSupport,
     /** Prakiraan berbasis perangkat saja (CompatibilityEngine.deviceOutlook). */
     val outlook: PerformanceOutlook,
-    val versionAvailability: VersionAvailability,
+    /** Bukti dukungan Vibrant; hanya bukti "didukung" yang mengizinkan rekomendasi aktif. */
+    val vibrantEvidence: VibrantEvidence,
 )
 
 object BuiltInProfiles {
@@ -110,8 +112,9 @@ object BuiltInProfiles {
     )
 
     private fun vibrantFor(kind: ProfileKind, ctx: DeviceContext): VibrantPreference {
-        // Tidak pernah menyarankan mode yang tidak ada di versi game atau tidak masuk akal di perangkat.
-        if (ctx.versionAvailability == VersionAvailability.NOT_AVAILABLE) return VibrantPreference.OFF
+        // UNKNOWN/belum terverifikasi/data kurang tidak pernah diperlakukan sebagai dukungan.
+        // OFF di sini berarti "tidak disarankan mengaktifkan", bukan klaim bahwa fitur tidak ada.
+        if (!ctx.vibrantEvidence.allowsEnableRecommendation) return VibrantPreference.OFF
         return when (kind) {
             ProfileKind.BALANCED -> when (ctx.outlook) {
                 PerformanceOutlook.LIKELY_SMOOTH ->

@@ -2,6 +2,7 @@ package com.nexora.bedrocklite.profiles
 
 import com.nexora.bedrocklite.compat.PerformanceOutlook
 import com.nexora.bedrocklite.compat.VersionAvailability
+import com.nexora.bedrocklite.compat.VibrantEvidence
 import com.nexora.bedrocklite.device.DeviceTier
 import com.nexora.bedrocklite.device.GraphicsSupport
 import java.io.IOException
@@ -11,7 +12,13 @@ fun ctx(
     graphics: GraphicsSupport = GraphicsSupport.VULKAN,
     outlook: PerformanceOutlook = PerformanceOutlook.LIKELY_SMOOTH,
     version: VersionAvailability = VersionAvailability.AVAILABLE,
-) = DeviceContext(tier, graphics, outlook, version)
+    evidence: VibrantEvidence = when (version) {
+        VersionAvailability.AVAILABLE -> VibrantEvidence.SUPPORTED_VERIFIED
+        VersionAvailability.NOT_AVAILABLE -> VibrantEvidence.NOT_SUPPORTED
+        VersionAvailability.UNKNOWN -> VibrantEvidence.UNVERIFIED
+        VersionAvailability.NOT_INSTALLED -> VibrantEvidence.NOT_INSTALLED
+    },
+) = DeviceContext(tier, graphics, outlook, evidence)
 
 val SAMPLE_SETTINGS = GraphicsSettings(VibrantPreference.FAVOR_PERFORMANCE, 12, true, false, true, 32)
 

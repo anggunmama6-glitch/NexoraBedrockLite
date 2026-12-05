@@ -14,6 +14,8 @@ import com.nexora.bedrocklite.advisor.MemorySample
 
 /** Mengumpulkan kemampuan perangkat lewat API Android resmi. Tidak ada nilai yang dikarang. */
 class DeviceAnalyzer(private val context: Context) {
+    private val gpuInspector = EglGpuInspector()
+    @Volatile private var cachedGpu: Measured<GpuInfo>? = null
 
     fun analyze(): DeviceCapabilityReport {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -72,12 +74,18 @@ class DeviceAnalyzer(private val context: Context) {
             Measured.Value(power.currentThermalStatus)
         } else Measured.Unavailable("Perlu Android 10 ke atas")
 
+        // Renderer GPU tidak berubah selama proses hidup; hanya hasil sukses yang di-cache agar kegagalan dicoba ulang.
+        val gpu: Measured<GpuInfo> = cachedGpu ?: gpuInspector.inspect().also { if (it is Measured.Value) cachedGpu = it }
+        val gpuInfo = gpu.valueOrNull()
+
         val classification = DeviceClassifier.classify(
             ClassifierInput(
                 totalRamMb = totalRam.valueOrNull(),
                 cpuCores = cpuCores.valueOrNull(),
                 vulkanLevel = vulkanLevel,
                 glEsMajor = glMajor,
+                gpuRendererKnown = gpuInfo != null,
+                gpuIsSoftware = gpuInfo?.isSoftwareRenderer == true,
             )
         )
 
@@ -91,7 +99,7 @@ class DeviceAnalyzer(private val context: Context) {
             systemLowMemory = Measured.Value(memInfo.lowMemory),
             cpuCores = cpuCores,
             socModel = soc,
-            gpuRenderer = Measured.Unavailable("Perlu konteks GL; dijadwalkan di batch berikutnya"),
+            gpu = gpu,
             glEsVersion = glText,
             vulkanLevel = Measured.Value(vulkanLevel),
             graphicsSupport = graphics,

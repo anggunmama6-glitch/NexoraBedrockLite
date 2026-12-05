@@ -1,7 +1,7 @@
 package com.nexora.bedrocklite.device
 
 enum class DeviceTier { ENTRY, LOW, MID, HIGH }
-enum class Signal { RAM, CPU, GRAPHICS_API }
+enum class Signal { RAM, CPU, GRAPHICS_API, GPU_RENDERER }
 enum class Confidence { FULL, LIMITED }
 enum class GraphicsSupport { VULKAN, GLES3_ONLY, GLES2_OR_LOWER, UNKNOWN }
 
@@ -11,6 +11,10 @@ data class ClassifierInput(
     val cpuCores: Int?,
     val vulkanLevel: Int?,
     val glEsMajor: Int?,
+    /** null = tidak dipertimbangkan; false = renderer GPU tidak terbaca (mengurangi keyakinan). */
+    val gpuRendererKnown: Boolean? = null,
+    /** Renderer perangkat lunak (SwiftShader/llvmpipe) terdeteksi dari string driver. */
+    val gpuIsSoftware: Boolean = false,
 )
 
 data class DeviceClassification(
@@ -20,6 +24,7 @@ data class DeviceClassification(
     val confidence: Confidence,
     val missingSignals: Set<Signal>,
     val tierCappedByRam: Boolean,
+    val softwareRenderer: Boolean = false,
 )
 
 /**
@@ -74,6 +79,8 @@ object DeviceClassifier {
         val glPts = if (gl != null && gl >= 3) 1 else 0
         val gfxPts = maxOf(vulkanPts, glPts)
 
+        if (input.gpuRendererKnown == false) missing += Signal.GPU_RENDERER
+
         val score = ramPts + cpuPts + gfxPts
         val rawTier = when {
             score <= 2 -> DeviceTier.ENTRY
@@ -87,7 +94,9 @@ object DeviceClassifier {
             ramClass <= 4 -> DeviceTier.MID
             else -> null
         }
-        val tier = if (ramCap != null && rawTier > ramCap) ramCap else rawTier
+        val capped = if (ramCap != null && rawTier > ramCap) ramCap else rawTier
+        // Renderer perangkat lunak berarti tidak ada akselerasi GPU yang nyata: kelas dipaksa ENTRY.
+        val tier = if (input.gpuIsSoftware) DeviceTier.ENTRY else capped
 
         return DeviceClassification(
             tier = tier,
@@ -95,7 +104,8 @@ object DeviceClassifier {
             ramClassGb = ramClass,
             confidence = if (missing.isEmpty()) Confidence.FULL else Confidence.LIMITED,
             missingSignals = missing,
-            tierCappedByRam = tier != rawTier,
+            tierCappedByRam = capped != rawTier,
+            softwareRenderer = input.gpuIsSoftware,
         )
     }
 }

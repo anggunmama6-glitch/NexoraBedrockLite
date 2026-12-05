@@ -1,7 +1,7 @@
 package com.nexora.bedrocklite.profiles
 
 import com.nexora.bedrocklite.compat.PerformanceOutlook
-import com.nexora.bedrocklite.compat.VersionAvailability
+import com.nexora.bedrocklite.compat.VibrantEvidence
 import com.nexora.bedrocklite.device.GraphicsSupport
 
 enum class Severity { ERROR, WARNING }
@@ -14,6 +14,8 @@ enum class IssueCode {
     TEXTURE_RESOLUTION_INVALID,
     VIBRANT_UNSUPPORTED_ON_DEVICE,
     VIBRANT_NOT_IN_VERSION,
+    VIBRANT_UNVERIFIED,
+    VIBRANT_INSUFFICIENT_DATA,
     RENDER_DISTANCE_HIGH_FOR_DEVICE,
     TEXTURE_HIGH_FOR_DEVICE,
 }
@@ -48,7 +50,12 @@ object ProfileValidator {
                 if (ctx.outlook == PerformanceOutlook.UNLIKELY || ctx.graphics == GraphicsSupport.GLES2_OR_LOWER) {
                     warn(IssueCode.VIBRANT_UNSUPPORTED_ON_DEVICE)
                 }
-                if (ctx.versionAvailability == VersionAvailability.NOT_AVAILABLE) warn(IssueCode.VIBRANT_NOT_IN_VERSION)
+                when (ctx.vibrantEvidence) {
+                    VibrantEvidence.NOT_SUPPORTED -> warn(IssueCode.VIBRANT_NOT_IN_VERSION)
+                    VibrantEvidence.UNVERIFIED, VibrantEvidence.NOT_INSTALLED -> warn(IssueCode.VIBRANT_UNVERIFIED)
+                    VibrantEvidence.INSUFFICIENT_DATA -> warn(IssueCode.VIBRANT_INSUFFICIENT_DATA)
+                    VibrantEvidence.SUPPORTED_VERIFIED, VibrantEvidence.SUPPORTED_USER_CONFIRMED -> Unit
+                }
             }
             if (rdValid && s.renderDistanceChunks > BuiltInProfiles.maxRecommendedRenderDistance(ctx.tier)) {
                 warn(IssueCode.RENDER_DISTANCE_HIGH_FOR_DEVICE)

@@ -2,6 +2,8 @@ package com.nexora.bedrocklite.profiles
 
 import com.nexora.bedrocklite.compat.PerformanceOutlook
 import com.nexora.bedrocklite.compat.VersionAvailability
+import com.nexora.bedrocklite.compat.VibrantEvidence
+import com.nexora.bedrocklite.compat.allowsEnableRecommendation
 import com.nexora.bedrocklite.device.DeviceTier
 import com.nexora.bedrocklite.device.GraphicsSupport
 import org.junit.Assert.assertEquals
@@ -42,12 +44,34 @@ class BuiltInProfilesTest {
         assertEquals(VibrantPreference.OFF, p.settings.vibrant)
     }
 
-    @Test fun vibrantIsNeverRecommendedWhenVersionLacksIt() {
-        ProfileKind.entries.filter { it != ProfileKind.CUSTOM }.forEach { kind ->
-            allContexts.filter { it.versionAvailability == VersionAvailability.NOT_AVAILABLE }.forEach { c ->
-                assertEquals(VibrantPreference.OFF, BuiltInProfiles.create(kind, c).settings.vibrant)
+    private val builtInKinds = ProfileKind.entries.filter { it != ProfileKind.CUSTOM }
+
+    @Test fun vibrantIsNeverRecommendedWithoutPositiveEvidence() {
+        builtInKinds.forEach { kind ->
+            allContexts.filter { !it.vibrantEvidence.allowsEnableRecommendation }.forEach { c ->
+                assertEquals("$kind $c", VibrantPreference.OFF, BuiltInProfiles.create(kind, c).settings.vibrant)
             }
         }
+    }
+
+    @Test fun unknownVersionNeverEnablesVibrantEvenOnStrongDevice() {
+        val strong = ctx(DeviceTier.HIGH, GraphicsSupport.VULKAN, PerformanceOutlook.LIKELY_SMOOTH, VersionAvailability.UNKNOWN)
+        assertEquals(VibrantEvidence.UNVERIFIED, strong.vibrantEvidence)
+        builtInKinds.forEach { assertEquals(VibrantPreference.OFF, BuiltInProfiles.create(it, strong).settings.vibrant) }
+    }
+
+    @Test fun insufficientDataAndNotInstalledNeverEnableVibrant() {
+        listOf(VibrantEvidence.INSUFFICIENT_DATA, VibrantEvidence.NOT_INSTALLED, VibrantEvidence.NOT_SUPPORTED).forEach { e ->
+            val c = ctx(DeviceTier.HIGH, evidence = e)
+            builtInKinds.forEach { assertEquals(VibrantPreference.OFF, BuiltInProfiles.create(it, c).settings.vibrant) }
+        }
+    }
+
+    @Test fun userConfirmationEnablesVibrantButStillRespectsDeviceOutlook() {
+        val ok = ctx(DeviceTier.MID, evidence = VibrantEvidence.SUPPORTED_USER_CONFIRMED)
+        assertEquals(VibrantPreference.FAVOR_PERFORMANCE, BuiltInProfiles.create(ProfileKind.BALANCED, ok).settings.vibrant)
+        val weak = ctx(DeviceTier.ENTRY, outlook = PerformanceOutlook.UNLIKELY, evidence = VibrantEvidence.SUPPORTED_USER_CONFIRMED)
+        assertEquals(VibrantPreference.OFF, BuiltInProfiles.create(ProfileKind.BALANCED, weak).settings.vibrant)
     }
 
     @Test fun visualPriorityNeverForcesVibrantOnUnlikelyDevice() {

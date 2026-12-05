@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val nexoraVersionName: String = providers.gradleProperty("nexora.versionName").get()
+val nexoraVersionCode: Int = providers.gradleProperty("nexora.versionCode").get().toInt()
+
 android {
     namespace = "com.nexora.bedrocklite"
     compileSdk = 34
@@ -12,8 +15,8 @@ android {
         applicationId = "com.nexora.bedrocklite"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = nexoraVersionCode
+        versionName = nexoraVersionName
     }
     buildTypes {
         release {

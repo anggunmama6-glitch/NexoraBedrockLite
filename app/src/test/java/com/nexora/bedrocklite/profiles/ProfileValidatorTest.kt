@@ -2,6 +2,7 @@ package com.nexora.bedrocklite.profiles
 
 import com.nexora.bedrocklite.compat.PerformanceOutlook
 import com.nexora.bedrocklite.compat.VersionAvailability
+import com.nexora.bedrocklite.compat.VibrantEvidence
 import com.nexora.bedrocklite.device.DeviceTier
 import com.nexora.bedrocklite.device.GraphicsSupport
 import org.junit.Assert.assertEquals
@@ -86,6 +87,22 @@ class ProfileValidatorTest {
     @Test fun vibrantNotInVersionWarns() {
         val c = ctx(version = VersionAvailability.NOT_AVAILABLE)
         assertTrue(IssueCode.VIBRANT_NOT_IN_VERSION in codes(customProfile(), c))
+    }
+
+    @Test fun enablingVibrantWithoutPositiveEvidenceWarnsDistinctly() {
+        assertTrue(IssueCode.VIBRANT_UNVERIFIED in codes(customProfile(), ctx(evidence = VibrantEvidence.UNVERIFIED)))
+        assertTrue(IssueCode.VIBRANT_UNVERIFIED in codes(customProfile(), ctx(evidence = VibrantEvidence.NOT_INSTALLED)))
+        assertTrue(IssueCode.VIBRANT_INSUFFICIENT_DATA in codes(customProfile(), ctx(evidence = VibrantEvidence.INSUFFICIENT_DATA)))
+        assertTrue(IssueCode.VIBRANT_NOT_IN_VERSION in codes(customProfile(), ctx(evidence = VibrantEvidence.NOT_SUPPORTED)))
+    }
+
+    @Test fun positiveEvidenceDoesNotWarnAboutVibrantSupport() {
+        listOf(VibrantEvidence.SUPPORTED_VERIFIED, VibrantEvidence.SUPPORTED_USER_CONFIRMED).forEach { e ->
+            val found = codes(customProfile(), ctx(evidence = e))
+            assertFalse(IssueCode.VIBRANT_UNVERIFIED in found)
+            assertFalse(IssueCode.VIBRANT_INSUFFICIENT_DATA in found)
+            assertFalse(IssueCode.VIBRANT_NOT_IN_VERSION in found)
+        }
     }
 
     @Test fun highRenderDistanceAndTextureWarnPerTier() {

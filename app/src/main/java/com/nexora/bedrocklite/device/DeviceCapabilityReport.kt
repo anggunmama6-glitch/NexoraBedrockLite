@@ -10,7 +10,7 @@ data class DeviceCapabilityReport(
     val systemLowMemory: Measured<Boolean>,
     val cpuCores: Measured<Int>,
     val socModel: Measured<String>,
-    val gpuRenderer: Measured<String>,
+    val gpu: Measured<GpuInfo>,
     val glEsVersion: Measured<String>,
     val vulkanLevel: Measured<Int>,
     val graphicsSupport: GraphicsSupport,

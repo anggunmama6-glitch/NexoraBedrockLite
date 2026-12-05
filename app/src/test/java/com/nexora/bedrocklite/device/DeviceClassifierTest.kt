@@ -52,4 +52,25 @@ class DeviceClassifierTest {
         val c = DeviceClassifier.classify(input(ram = 0))
         assertTrue(Signal.RAM in c.missingSignals)
     }
+
+    @Test fun softwareRendererForcesEntryTierEvenOnStrongHardware() {
+        val c = DeviceClassifier.classify(ClassifierInput(7500, 8, 1, 3, gpuRendererKnown = true, gpuIsSoftware = true))
+        assertEquals(DeviceTier.ENTRY, c.tier)
+        assertTrue(c.softwareRenderer)
+    }
+
+    @Test fun unknownGpuRendererLowersConfidenceOnlyWhenReportedUnknown() {
+        val known = DeviceClassifier.classify(ClassifierInput(7500, 8, 1, 3, gpuRendererKnown = true))
+        assertEquals(Confidence.FULL, known.confidence)
+        val missing = DeviceClassifier.classify(ClassifierInput(7500, 8, 1, 3, gpuRendererKnown = false))
+        assertEquals(Confidence.LIMITED, missing.confidence)
+        assertEquals(setOf(Signal.GPU_RENDERER), missing.missingSignals)
+        val notConsidered = DeviceClassifier.classify(ClassifierInput(7500, 8, 1, 3))
+        assertEquals(Confidence.FULL, notConsidered.confidence)
+    }
+
+    @Test fun hardwareGpuDoesNotChangeTier() {
+        val hw = DeviceClassifier.classify(ClassifierInput(7500, 8, 1, 3, gpuRendererKnown = true, gpuIsSoftware = false))
+        assertEquals(DeviceTier.HIGH, hw.tier)
+    }
 }
