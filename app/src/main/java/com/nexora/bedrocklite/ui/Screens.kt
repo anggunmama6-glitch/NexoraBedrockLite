@@ -1,5 +1,6 @@
 package com.nexora.bedrocklite.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -50,6 +52,11 @@ import com.nexora.bedrocklite.compat.VersionAvailability
 import com.nexora.bedrocklite.device.Confidence
 import com.nexora.bedrocklite.device.DeviceTier
 import com.nexora.bedrocklite.device.GraphicsSupport
+import com.nexora.bedrocklite.device.Measured
+import com.nexora.bedrocklite.device.Signal
+import com.nexora.bedrocklite.compat.VibrantEvidence
+import com.nexora.bedrocklite.compat.allowsEnableRecommendation
+import androidx.compose.material3.Switch
 import com.nexora.bedrocklite.launch.LaunchResult
 import com.nexora.bedrocklite.ui.theme.BadRed
 import com.nexora.bedrocklite.ui.theme.Background
@@ -58,19 +65,26 @@ import com.nexora.bedrocklite.ui.theme.NeonCyan
 import com.nexora.bedrocklite.ui.theme.TextDim
 import com.nexora.bedrocklite.ui.theme.WarnAmber
 
-enum class Page(val label: String, val icon: ImageVector) {
+enum class Page(val label: String, val icon: ImageVector?) {
     Home("Beranda", Icons.Filled.Home),
     Device("Perangkat", Icons.Filled.Build),
-    Compat("Kompatibel", Icons.Filled.CheckCircle),
     Profiles("Profil", Icons.Filled.Settings),
     Perf("Performa", Icons.Filled.Notifications),
-    About("Tentang", Icons.Filled.Info),
+    More("Lainnya", Icons.Filled.Menu),
+    Compat("Kompatibilitas Minecraft", null),
+    Resources("Sumber Daya & Penyimpanan", null),
+    Diagnostics("Diagnostik", null),
+    Prefs("Pengaturan", null),
+    About("Tentang Nexora", null),
 }
 
 @Composable
 fun NexoraRoot(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(Page.Home) }
+    val bottomPages = remember { Page.entries.filter { it.icon != null } }
+    BackHandler(enabled = page.icon == null) { page = Page.More }
+
     val profileActions = remember(vm) {
         ProfileActions(
             onSelect = vm::selectProfile,
@@ -84,16 +98,28 @@ fun NexoraRoot(vm: MainViewModel = viewModel()) {
             onDismissEvent = vm::dismissProfileEvent,
         )
     }
+    val benchmarkActions = remember(vm) {
+        BenchmarkActions(
+            onStart = vm::startBenchmarkSession,
+            onCancel = vm::cancelBenchmarkSession,
+            onStop = vm::stopBenchmarkSession,
+            onManual = vm::manualBenchmarkDraft,
+            onSave = vm::saveBenchmark,
+            onDelete = { vm.deleteBenchmark(it) },
+            onClear = { vm.clearBenchmarks() },
+            onDismissFeedback = vm::dismissBenchmarkFeedback,
+        )
+    }
 
     Scaffold(
         containerColor = Background,
         bottomBar = {
             NavigationBar(containerColor = CardSurface) {
-                Page.entries.forEach { p ->
+                bottomPages.forEach { p ->
                     NavigationBarItem(
-                        selected = page == p,
+                        selected = page == p || (p == Page.More && page.icon == null),
                         onClick = { page = p },
-                        icon = { Icon(p.icon, contentDescription = p.label) },
+                        icon = { Icon(p.icon!!, contentDescription = p.label) },
                         label = { Text(p.label, fontSize = 10.sp, maxLines = 1) },
                     )
                 }
@@ -109,11 +135,32 @@ fun NexoraRoot(vm: MainViewModel = viewModel()) {
             } else when (page) {
                 Page.Home -> HomeScreen(state, vm::launchMinecraft, vm::refresh, vm::dismissLaunchResult)
                 Page.Device -> DeviceScreen(state, vm::refresh)
-                Page.Compat -> CompatScreen(state, vm::refresh)
                 Page.Profiles -> ProfilesScreen(state, profileActions)
-                Page.Perf -> PerformanceScreen(state, vm::sampleMemory, vm::selectProfile)
+                Page.Perf -> PerformanceScreen(state, vm::sampleMemory, vm::selectProfile, benchmarkActions)
+                Page.More -> MoreScreen { page = it }
+                Page.Compat -> CompatScreen(state, vm::refresh, vm::setVibrantConfirmed)
+                Page.Resources -> ResourcesScreen(state.activeProfile(), state.profileContext?.tier)
+                Page.Diagnostics -> DiagnosticsScreen()
+                Page.Prefs -> SettingsScreen()
                 Page.About -> AboutScreen()
             }
+        }
+    }
+}
+
+@Composable
+fun MoreScreen(onNavigate: (Page) -> Unit) {
+    Title("Lainnya")
+    listOf(
+        Page.Compat to "Versi game, bukti dukungan Vibrant Visuals, dan database kompatibilitas",
+        Page.Resources to "Resource pack dari folder pilihanmu, dan penyimpanan milik Nexora",
+        Page.Diagnostics to "Riwayat peristiwa aplikasi, filter, dan ekspor log",
+        Page.Prefs to "Notifikasi termal dan tingkat log",
+        Page.About to "Versi, kemampuan, dan batasan Nexora",
+    ).forEach { (page, desc) ->
+        NeonCard(page.label) {
+            Text(desc, color = TextDim, fontSize = 12.sp)
+            OutlinedButton(onClick = { onNavigate(page) }) { Text("Buka") }
         }
     }
 }
@@ -166,8 +213,11 @@ fun HomeScreen(state: UiState, onLaunch: () -> Unit, onRefresh: () -> Unit, onDi
 
     if (compat != null) {
         NeonCard("Vibrant Visuals") {
-            InfoRow("Di versi game", availabilityLabel(compat.versionAvailability))
+            InfoRow("Bukti dukungan", evidenceLabel(compat.vibrantEvidence))
             InfoRow("Prakiraan performa", outlookLabel(compat.vibrantOutlook))
+            if (!compat.vibrantEvidence.allowsEnableRecommendation) {
+                Text("Nexora tidak menyarankan mengaktifkan Vibrant Visuals tanpa bukti dukungan.", color = WarnAmber, fontSize = 12.sp)
+            }
             compat.warnings.take(2).forEach { Text("• " + warningText(it), color = WarnAmber, fontSize = 12.sp) }
         }
     }
@@ -211,7 +261,18 @@ fun DeviceScreen(state: UiState, onRefresh: () -> Unit) {
         MeasuredRow("Penyimpanan kosong", d.storageFreeMb) { "$it MB" }
     }
     NeonCard("Grafis & layar") {
-        MeasuredRow("GPU", d.gpuRenderer)
+        when (val g = d.gpu) {
+            is Measured.Value -> {
+                InfoRow("GPU (renderer)", g.value.renderer)
+                InfoRow("Vendor", g.value.vendor ?: "Tidak dilaporkan")
+                InfoRow("Versi GL driver", g.value.glVersion ?: "Tidak dilaporkan")
+                Text("Dibaca langsung dari driver grafis lewat konteks OpenGL ES, bukan ditebak.", color = TextDim, fontSize = 11.sp)
+                if (g.value.isSoftwareRenderer) {
+                    Text("Renderer perangkat lunak terdeteksi: tidak ada akselerasi GPU.", color = BadRed, fontSize = 12.sp)
+                }
+            }
+            is Measured.Unavailable -> InfoRow("GPU (renderer)", "Tidak tersedia", g.reason)
+        }
         MeasuredRow("OpenGL ES", d.glEsVersion)
         MeasuredRow("Vulkan", d.vulkanLevel) { if (it < 0) "Tidak dilaporkan" else "Hardware level $it" }
         InfoRow("Dukungan grafis", graphicsLabel(d.graphicsSupport))
@@ -228,6 +289,10 @@ fun DeviceScreen(state: UiState, onRefresh: () -> Unit) {
         InfoRow("Kelas RAM", c.ramClassGb?.let { "~$it GB" } ?: "Tidak terukur")
         InfoRow("Keyakinan", if (c.confidence == Confidence.FULL) "Penuh" else "Terbatas")
         if (c.tierCappedByRam) Text("Kelas dibatasi oleh ukuran RAM.", color = WarnAmber, fontSize = 12.sp)
+        if (c.softwareRenderer) Text("Kelas dipaksa Entry karena renderer GPU berbasis perangkat lunak.", color = WarnAmber, fontSize = 12.sp)
+        if (c.missingSignals.isNotEmpty()) {
+            Text("Data belum terbaca: " + c.missingSignals.joinToString { signalLabel(it) }, color = WarnAmber, fontSize = 12.sp)
+        }
         Text("Heuristik internal Nexora berbasis RAM, CPU, dan API grafis; bukan standar resmi.",
             color = TextDim, fontSize = 11.sp)
     }
@@ -235,13 +300,44 @@ fun DeviceScreen(state: UiState, onRefresh: () -> Unit) {
 }
 
 @Composable
-fun CompatScreen(state: UiState, onRefresh: () -> Unit) {
+fun CompatScreen(state: UiState, onRefresh: () -> Unit, onConfirmVibrant: (Boolean) -> Unit) {
     val c = state.compat ?: return
+    val device = state.device
     Title("Kompatibilitas Minecraft")
-    NeonCard("Versi game") {
-        InfoRow("Versi terpasang", c.install?.versionName ?: "-")
-        InfoRow("Vibrant Visuals di versi ini", availabilityLabel(c.versionAvailability))
+    NeonCard("Paket Minecraft") {
+        val install = c.install
+        if (install == null) {
+            InfoRow("Status", "Paket tidak terdeteksi")
+        } else {
+            InfoRow("Status", "Paket terdeteksi")
+            InfoRow("Versi (metadata paket)", install.versionName ?: "Tidak terbaca")
+            InfoRow("Sumber pasang", installerText(install.installerHint))
+            Text("Nexora hanya melihat nama paket dan metadata instalasi. Keaslian aplikasi tidak diverifikasi.", color = TextDim, fontSize = 11.sp)
+        }
+    }
+    NeonCard("Dukungan Vibrant Visuals") {
+        InfoRow("Bukti", evidenceLabel(c.vibrantEvidence))
+        InfoRow("Di database kompatibilitas", availabilityLabel(c.versionAvailability))
+        Text(evidenceExplanation(c.vibrantEvidence, device?.classification?.missingSignals ?: emptySet()), fontSize = 13.sp)
         c.matchedEntry?.note?.let { Text(it, color = TextDim, fontSize = 12.sp) }
+        c.matchedEntry?.source?.let { Text("Sumber: $it (diverifikasi ${c.matchedEntry?.verifiedOn})", color = TextDim, fontSize = 11.sp) }
+
+        val canToggle = c.install != null &&
+            (c.vibrantEvidence == VibrantEvidence.UNVERIFIED || c.vibrantEvidence == VibrantEvidence.SUPPORTED_USER_CONFIRMED)
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Text("Saya sudah menguji Vibrant Visuals di versi ini dan berfungsi", modifier = Modifier.weight(1f), fontSize = 13.sp)
+            Switch(
+                checked = c.vibrantEvidence == VibrantEvidence.SUPPORTED_USER_CONFIRMED,
+                onCheckedChange = onConfirmVibrant,
+                enabled = canToggle,
+            )
+        }
+        Text("Ini catatan pribadimu untuk versi terpasang, bukan verifikasi Nexora. Hilang otomatis bila versi game berubah.",
+            color = TextDim, fontSize = 11.sp)
     }
     NeonCard("Prakiraan performa di perangkat ini") {
         InfoRow("Prakiraan", outlookLabel(c.vibrantOutlook))
@@ -256,62 +352,74 @@ fun CompatScreen(state: UiState, onRefresh: () -> Unit) {
     NeonCard("Database kompatibilitas") {
         InfoRow("Skema", state.database.schemaVersion.toString())
         InfoRow("Diperbarui", state.database.updatedOn ?: "Belum pernah")
-        InfoRow("Jumlah entri", state.database.entries.size.toString())
-        state.databaseError?.let { Text("Gagal memuat database: $it", color = BadRed, fontSize = 12.sp) }
+        InfoRow("Entri bersumber", state.database.entries.size.toString())
+        if (state.database.entries.isEmpty()) {
+            Text("Database sengaja kosong: tidak ada data rilis Minecraft yang bisa diverifikasi, jadi semua versi berstatus belum terverifikasi.",
+                color = TextDim, fontSize = 11.sp)
+        }
+        if (state.compatDbDropped > 0) {
+            Text("${state.compatDbDropped} klaim tanpa sumber dari skema lama dibuang.", color = WarnAmber, fontSize = 12.sp)
+        }
+        state.databaseError?.let { Text("Database ditolak: $it", color = BadRed, fontSize = 12.sp) }
     }
     RefreshButton(state.loading, onRefresh)
 }
 
 @Composable
 fun AboutScreen() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val version = remember {
+        try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
+    }
     Title("Tentang Nexora")
-    NeonCard("Versi 0.1.0") {
+    NeonCard("Versi $version") {
         Text("Nexora Bedrock Lite adalah aplikasi pendamping terpisah. Minecraft tetap aplikasi resmi yang tidak diubah.")
+        Text("Versi dibaca dari paket terpasang (sumber tunggal: gradle.properties).", color = TextDim, fontSize = 11.sp)
     }
     NeonCard("Yang dilakukan") {
-        Text("• Membaca kemampuan perangkat lewat API Android resmi\n• Mendeteksi dan membuka Minecraft resmi\n• Menilai kompatibilitas Vibrant Visuals berdasarkan data terukur")
+        Text("• Membaca kemampuan perangkat dan renderer GPU lewat API Android resmi\n• Mendeteksi dan membuka Minecraft resmi\n• Menilai dukungan Vibrant Visuals berdasarkan bukti, bukan asumsi\n• Mengelola profil grafis (rekomendasi manual), resource pack dari folder pilihanmu, dan penyimpanan milik Nexora\n• Mencatat observasi performa yang kamu masukkan sendiri")
     }
     NeonCard("Yang tidak dilakukan") {
-        Text("• Tidak memodifikasi, membongkar, atau mendistribusikan Minecraft\n• Tidak mengontrol renderer atau memori Minecraft\n• Tidak menjanjikan FPS tertentu")
+        Text("• Tidak memodifikasi, membongkar, atau mendistribusikan Minecraft\n• Tidak mengontrol renderer, memori, atau pengaturan internal Minecraft\n• Tidak mengukur FPS Minecraft (tidak ada sumber ukur resmi)\n• Tidak menghentikan aplikasi lain atau mengubah frekuensi CPU/GPU\n• Tidak menjanjikan FPS tertentu")
     }
 }
 
 // ---------- label helpers ----------
-private fun tierLabel(t: DeviceTier) = when (t) {
+internal fun tierLabel(t: DeviceTier) = when (t) {
     DeviceTier.ENTRY -> "Entry (sangat terbatas)"
     DeviceTier.LOW -> "Low"
     DeviceTier.MID -> "Mid"
     DeviceTier.HIGH -> "High"
 }
 
-private fun graphicsLabel(g: GraphicsSupport) = when (g) {
+internal fun graphicsLabel(g: GraphicsSupport) = when (g) {
     GraphicsSupport.VULKAN -> "Vulkan tersedia"
     GraphicsSupport.GLES3_ONLY -> "OpenGL ES 3.x (tanpa Vulkan)"
     GraphicsSupport.GLES2_OR_LOWER -> "OpenGL ES 2.x atau lebih rendah"
     GraphicsSupport.UNKNOWN -> "Tidak diketahui"
 }
 
-private fun availabilityLabel(a: VersionAvailability) = when (a) {
+internal fun availabilityLabel(a: VersionAvailability) = when (a) {
     VersionAvailability.NOT_INSTALLED -> "Minecraft belum terpasang"
     VersionAvailability.AVAILABLE -> "Tersedia"
     VersionAvailability.NOT_AVAILABLE -> "Tidak tersedia"
     VersionAvailability.UNKNOWN -> "Belum terverifikasi"
 }
 
-private fun outlookLabel(o: PerformanceOutlook) = when (o) {
+internal fun outlookLabel(o: PerformanceOutlook) = when (o) {
     PerformanceOutlook.LIKELY_SMOOTH -> "Kemungkinan lancar"
     PerformanceOutlook.UNCERTAIN -> "Belum pasti"
     PerformanceOutlook.UNLIKELY -> "Kemungkinan besar berat"
     PerformanceOutlook.NOT_ASSESSED -> "Tidak dinilai"
 }
 
-private fun installerText(h: InstallerHint) = when (h) {
+internal fun installerText(h: InstallerHint) = when (h) {
     InstallerHint.GOOGLE_PLAY -> "Google Play"
     InstallerHint.OTHER_INSTALLER -> "Selain Google Play"
     InstallerHint.UNKNOWN -> "Tidak diketahui"
 }
 
-private fun thermalLabel(status: Int) = when (status) {
+internal fun thermalLabel(status: Int) = when (status) {
     0 -> "Normal"
     1 -> "Ringan"
     2 -> "Sedang"
@@ -322,7 +430,7 @@ private fun thermalLabel(status: Int) = when (status) {
     else -> "Kode $status"
 }
 
-private fun warningText(w: CompatWarning) = when (w) {
+internal fun warningText(w: CompatWarning) = when (w) {
     CompatWarning.NOT_INSTALLED -> "Minecraft Bedrock resmi tidak ditemukan di perangkat ini."
     CompatWarning.VERSION_UNREADABLE -> "Versi Minecraft tidak bisa dibaca."
     CompatWarning.VERSION_NOT_IN_DATABASE -> "Versi ini belum ada di database, jadi dukungan Vibrant Visuals belum terverifikasi."
@@ -338,4 +446,37 @@ private fun launchMessage(r: LaunchResult) = when (r) {
     LaunchResult.NotInstalled -> "Minecraft tidak terpasang."
     LaunchResult.NoLaunchIntent -> "Minecraft tidak punya activity peluncur yang bisa dibuka."
     is LaunchResult.Failed -> "Gagal membuka Minecraft: ${r.reason}"
+}
+
+internal fun evidenceLabel(e: VibrantEvidence) = when (e) {
+    VibrantEvidence.SUPPORTED_VERIFIED -> "Didukung (database bersumber)"
+    VibrantEvidence.SUPPORTED_USER_CONFIRMED -> "Didukung (konfirmasi manualmu)"
+    VibrantEvidence.NOT_SUPPORTED -> "Tidak tersedia di versi ini"
+    VibrantEvidence.UNVERIFIED -> "Belum terverifikasi"
+    VibrantEvidence.INSUFFICIENT_DATA -> "Data perangkat belum cukup"
+    VibrantEvidence.NOT_INSTALLED -> "Minecraft belum terpasang"
+}
+
+internal fun signalLabel(s: Signal) = when (s) {
+    Signal.RAM -> "total RAM"
+    Signal.CPU -> "jumlah core CPU"
+    Signal.GRAPHICS_API -> "versi OpenGL ES/Vulkan"
+    Signal.GPU_RENDERER -> "renderer GPU"
+}
+
+internal fun evidenceExplanation(e: VibrantEvidence, missing: Set<Signal>) = when (e) {
+    VibrantEvidence.SUPPORTED_VERIFIED ->
+        "Database kompatibilitas bersumber menyatakan Vibrant Visuals tersedia di versi ini, dan data perangkat cukup. Kelayakan performa dinilai terpisah."
+    VibrantEvidence.SUPPORTED_USER_CONFIRMED ->
+        "Kamu menandai sendiri bahwa Vibrant Visuals berfungsi di versi ini. Nexora tidak bisa memverifikasinya."
+    VibrantEvidence.NOT_SUPPORTED ->
+        "Database bersumber menyatakan Vibrant Visuals tidak tersedia di versi ini. Nexora tidak akan menyarankan mengaktifkannya."
+    VibrantEvidence.UNVERIFIED ->
+        "Tidak ada bukti ya atau tidak untuk versi ini. Nexora tidak menganggapnya didukung dan tidak menyarankan mengaktifkannya. " +
+            "Jika opsinya muncul di Minecraft-mu, kamu bisa mengujinya sendiri lalu menandainya di bawah."
+    VibrantEvidence.INSUFFICIENT_DATA ->
+        "Informasi perangkat yang belum terbaca: " + (if (missing.isEmpty()) "(tidak dirinci)" else missing.joinToString { signalLabel(it) }) +
+            ". Tanpa itu Nexora tidak bisa menilai."
+    VibrantEvidence.NOT_INSTALLED ->
+        "Pasang Minecraft Bedrock resmi agar Nexora bisa memeriksa versinya."
 }

@@ -33,6 +33,7 @@ import com.nexora.bedrocklite.ProfileAction
 import com.nexora.bedrocklite.ProfileEvent
 import com.nexora.bedrocklite.UiState
 import com.nexora.bedrocklite.activeProfile
+import com.nexora.bedrocklite.compat.allowsEnableRecommendation
 import com.nexora.bedrocklite.allProfiles
 import com.nexora.bedrocklite.profiles.BuiltInProfiles
 import com.nexora.bedrocklite.profiles.GraphicsProfile
@@ -130,6 +131,9 @@ fun ProfilesScreen(state: UiState, actions: ProfileActions) {
             Text(kindLabel(p.kind), color = TextDim, fontSize = 12.sp)
             if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)
             SettingsRows(p.settings)
+            if (p.isBuiltIn && p.settings.vibrant == VibrantPreference.OFF && !ctx.vibrantEvidence.allowsEnableRecommendation) {
+                Text("Vibrant Visuals tidak disarankan: ${evidenceLabel(ctx.vibrantEvidence)}.", color = WarnAmber, fontSize = 12.sp)
+            }
             ProfileValidator.validate(p, ctx).filter { it.severity == Severity.WARNING }.forEach {
                 Text("• " + issueText(it.code), color = WarnAmber, fontSize = 12.sp)
             }
@@ -303,6 +307,8 @@ private fun issueText(c: IssueCode) = when (c) {
     IssueCode.TEXTURE_RESOLUTION_INVALID -> "Resolusi tekstur tidak valid."
     IssueCode.VIBRANT_UNSUPPORTED_ON_DEVICE -> "Vibrant Visuals kemungkinan besar terlalu berat atau tidak didukung perangkat ini."
     IssueCode.VIBRANT_NOT_IN_VERSION -> "Vibrant Visuals tidak tersedia di versi Minecraft terpasang."
+    IssueCode.VIBRANT_UNVERIFIED -> "Dukungan Vibrant Visuals belum terverifikasi untuk versi ini; Nexora tidak bisa memastikan opsinya ada."
+    IssueCode.VIBRANT_INSUFFICIENT_DATA -> "Data perangkat belum cukup untuk menilai Vibrant Visuals."
     IssueCode.RENDER_DISTANCE_HIGH_FOR_DEVICE -> "Render distance tinggi untuk kelas perangkat ini; bisa menurunkan FPS."
     IssueCode.TEXTURE_HIGH_FOR_DEVICE -> "Resolusi tekstur tinggi untuk kelas perangkat ini; bisa memakan banyak RAM."
 }

@@ -23,6 +23,9 @@ import com.nexora.bedrocklite.advisor.RecommendationCode
 import com.nexora.bedrocklite.advisor.ThermalAdvisor
 import com.nexora.bedrocklite.advisor.ThermalLevel
 import com.nexora.bedrocklite.advisor.Urgency
+import com.nexora.bedrocklite.adaptiveSummary
+import com.nexora.bedrocklite.advisor.SummaryBasis
+import com.nexora.bedrocklite.compat.VibrantEvidence
 import com.nexora.bedrocklite.memoryAssessment
 import com.nexora.bedrocklite.profiles.BuiltInProfiles
 import com.nexora.bedrocklite.profiles.ProfileKind
@@ -37,7 +40,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun PerformanceScreen(state: UiState, onSampleMemory: () -> Unit, onSelectProfile: (String) -> Unit) {
+fun PerformanceScreen(state: UiState, onSampleMemory: () -> Unit, onSelectProfile: (String) -> Unit, benchmark: BenchmarkActions) {
     // Pengambilan sampel hanya berjalan selama halaman ini terlihat.
     LaunchedEffect(Unit) {
         while (true) {
@@ -47,6 +50,22 @@ fun PerformanceScreen(state: UiState, onSampleMemory: () -> Unit, onSelectProfil
     }
 
     Text("Performa", color = NeonCyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+
+    state.adaptiveSummary()?.let { sum ->
+        NeonCard("Saran Nexora saat ini") {
+            InfoRow("Profil disarankan", if (sum.recommendedKind == ProfileKind.CUSTOM) "Profil kustom aktif" else BuiltInProfiles.NAMES.getValue(sum.recommendedKind))
+            InfoRow("Render distance", "${sum.settings.renderDistanceChunks} chunk")
+            InfoRow("Resolusi tekstur maks.", "${sum.settings.maxTextureResolution}px")
+            InfoRow("Vibrant Visuals", if (sum.settings.vibrant == com.nexora.bedrocklite.profiles.VibrantPreference.OFF) "Tidak disarankan" else "Boleh dicoba")
+            Text(summaryBasisText(sum.basis, sum.vibrantEvidence), color = TextDim, fontSize = 12.sp)
+            if (sum.changesActiveChoice && sum.recommendedKind != ProfileKind.CUSTOM) {
+                Button(onClick = { onSelectProfile(BuiltInProfiles.idFor(sum.recommendedKind)) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Text("Pilih profil ${BuiltInProfiles.NAMES.getValue(sum.recommendedKind)}")
+                }
+            }
+            Text("Semua nilai adalah saran; kamu menerapkannya sendiri di Minecraft.", color = TextDim, fontSize = 11.sp)
+        }
+    }
 
     val last = state.memoryHistory.lastOrNull()
     val assessment = state.memoryAssessment()
@@ -104,6 +123,8 @@ fun PerformanceScreen(state: UiState, onSampleMemory: () -> Unit, onSelectProfil
         }
         Text("Rekomendasi bersifat saran. Nilai profil tetap kamu atur manual di Minecraft.", color = TextDim, fontSize = 11.sp)
     }
+
+    BenchmarkSection(state, benchmark)
 }
 
 @Composable
@@ -163,5 +184,26 @@ private fun recommendationText(c: RecommendationCode) = when (c) {
     RecommendationCode.MEMORY_SMALLER_TEXTURES -> "RAM terbatas. Resource pack beresolusi lebih kecil menghemat memori."
     RecommendationCode.VIBRANT_TOO_HEAVY -> "Profil aktif menyarankan Vibrant Visuals, tetapi perangkat ini kemungkinan besar terlalu lemah untuknya."
     RecommendationCode.CAN_RAISE_QUALITY -> "Perangkat tampak mampu lebih. Balanced bisa memberi visual lebih baik tanpa mengorbankan stabilitas."
+    RecommendationCode.VIBRANT_NOT_SUPPORTED -> "Profil aktif menyarankan Vibrant Visuals, padahal database bersumber menyatakan tidak tersedia di versi Minecraft terpasang."
+    RecommendationCode.VIBRANT_UNVERIFIED -> "Profil aktif menyarankan Vibrant Visuals, tetapi dukungannya belum terverifikasi untuk versimu. Nexora tidak bisa memastikan opsinya ada atau lancar."
+    RecommendationCode.VIBRANT_INSUFFICIENT_DATA -> "Profil aktif menyarankan Vibrant Visuals, tetapi data perangkat belum cukup untuk menilainya (lihat halaman Perangkat)."
+    RecommendationCode.VIBRANT_CAN_BE_TESTED -> "Dukungan Vibrant Visuals belum terverifikasi. Nexora tidak menyarankan mengaktifkannya, tetapi jika opsinya muncul di Minecraft-mu kamu boleh mengujinya sendiri lalu menandainya di halaman Kompatibilitas."
+    RecommendationCode.BENCHMARK_POOR_OBSERVED -> "Catatan uji manualmu menunjukkan performa rendah atau patah-patah berat pada profil ini. Turunkan satu tingkat bila terasa mengganggu."
+    RecommendationCode.BENCHMARK_GOOD_OBSERVED -> "Catatan uji manualmu konsisten lancar dan perangkat tenang. Kamu bisa mencoba Visual Priority."
     RecommendationCode.ALL_GOOD -> "Tidak ada masalah terdeteksi. Profil aktif sesuai kondisi saat ini."
+}
+
+private fun summaryBasisText(b: SummaryBasis, e: VibrantEvidence): String {
+    val reason = when (b) {
+        SummaryBasis.THERMAL -> "Alasan: status termal Android menunjukkan perangkat panas."
+        SummaryBasis.MEMORY -> "Alasan: RAM tersisa sangat sedikit (diukur Nexora)."
+        SummaryBasis.OBSERVED_PERFORMANCE -> "Alasan: catatan uji manual yang kamu masukkan."
+        SummaryBasis.KEEP_CURRENT -> "Tidak ada alasan terukur untuk mengubah profil aktif."
+        SummaryBasis.DEVICE_DEFAULT -> "Alasan: perangkat tenang dan kelasnya mampu."
+    }
+    val vibrant = when (e) {
+        VibrantEvidence.SUPPORTED_VERIFIED, VibrantEvidence.SUPPORTED_USER_CONFIRMED -> ""
+        else -> " Vibrant Visuals tidak disarankan karena dukungannya belum terbukti untuk perangkat dan versimu."
+    }
+    return reason + vibrant
 }

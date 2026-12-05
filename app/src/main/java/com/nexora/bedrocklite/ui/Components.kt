@@ -57,3 +57,45 @@ fun <T> MeasuredRow(label: String, measured: Measured<T>, format: (T) -> String 
         is Measured.Unavailable -> InfoRow(label, "Tidak tersedia", measured.reason)
     }
 }
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    destructive: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = if (destructive) com.nexora.bedrocklite.ui.theme.BadRed else NeonCyan)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Batal") } },
+    )
+}
+
+@Composable
+fun FeedbackBanner(text: String, isError: Boolean, onDismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(
+            text,
+            color = if (isError) com.nexora.bedrocklite.ui.theme.BadRed else NeonCyan,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Tutup") }
+    }
+}
+
+fun formatBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024 -> "%.1f KB".format(bytes / 1024.0)
+    bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024))
+    else -> "%.2f GB".format(bytes / (1024.0 * 1024 * 1024))
+}
