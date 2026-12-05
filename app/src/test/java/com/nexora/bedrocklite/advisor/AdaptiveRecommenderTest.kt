@@ -1,6 +1,8 @@
 package com.nexora.bedrocklite.advisor
 
+import com.nexora.bedrocklite.benchmark.BenchmarkInsight
 import com.nexora.bedrocklite.compat.PerformanceOutlook
+import com.nexora.bedrocklite.compat.VibrantEvidence
 import com.nexora.bedrocklite.device.DeviceTier
 import com.nexora.bedrocklite.profiles.BuiltInProfiles
 import com.nexora.bedrocklite.profiles.DeviceContext
@@ -98,6 +100,84 @@ class AdaptiveRecommenderTest {
         val c = ctx(DeviceTier.ENTRY, outlook = PerformanceOutlook.UNLIKELY)
         val r = AdaptiveRecommender.recommend(c, calmMemory, ThermalLevel.NORMAL, active(ProfileKind.BALANCED, c))
         assertEquals(listOf(RecommendationCode.ALL_GOOD), codes(r))
+    }
+
+    private val vibrantCustom = GraphicsProfile("c-1", "x", ProfileKind.CUSTOM, "", SAMPLE_SETTINGS.copy(vibrant = VibrantPreference.FAVOR_PERFORMANCE))
+
+    @Test fun vibrantActiveWithUnverifiedEvidenceIsAdvisedAgainst() {
+        val r = AdaptiveRecommender.recommend(ctx(evidence = VibrantEvidence.UNVERIFIED), calmMemory, ThermalLevel.NORMAL, vibrantCustom)
+        assertEquals(RecommendationCode.VIBRANT_UNVERIFIED, r.single().code)
+        assertEquals(ProfileKind.BALANCED, r.single().suggestedProfile)
+    }
+
+    @Test fun vibrantActiveWhenNotSupportedIsWarning() {
+        val r = AdaptiveRecommender.recommend(ctx(evidence = VibrantEvidence.NOT_SUPPORTED), calmMemory, ThermalLevel.NORMAL, vibrantCustom)
+        assertEquals(RecommendationCode.VIBRANT_NOT_SUPPORTED, r.single().code)
+        assertEquals(Urgency.WARNING, r.single().urgency)
+    }
+
+    @Test fun vibrantActiveWithInsufficientDataExplainsMissingInfo() {
+        val r = AdaptiveRecommender.recommend(ctx(evidence = VibrantEvidence.INSUFFICIENT_DATA), calmMemory, ThermalLevel.NORMAL, vibrantCustom)
+        assertEquals(RecommendationCode.VIBRANT_INSUFFICIENT_DATA, r.single().code)
+    }
+
+    @Test fun vibrantActiveWithPositiveEvidenceHasNoVibrantComplaint() {
+        listOf(VibrantEvidence.SUPPORTED_VERIFIED, VibrantEvidence.SUPPORTED_USER_CONFIRMED).forEach { e ->
+            val r = AdaptiveRecommender.recommend(ctx(evidence = e), calmMemory, ThermalLevel.NORMAL, vibrantCustom)
+            assertEquals(listOf(RecommendationCode.ALL_GOOD), codes(r))
+        }
+    }
+
+    @Test fun unverifiedWithVibrantOffOffersSelfTestNotEnablement() {
+        val off = vibrantCustom.copy(settings = vibrantCustom.settings.copy(vibrant = VibrantPreference.OFF))
+        val r = AdaptiveRecommender.recommend(ctx(evidence = VibrantEvidence.UNVERIFIED), calmMemory, ThermalLevel.NORMAL, off)
+        assertEquals(RecommendationCode.VIBRANT_CAN_BE_TESTED, r.single().code)
+        assertEquals(Urgency.INFO, r.single().urgency)
+        assertEquals(null, r.single().suggestedProfile)
+    }
+
+    @Test fun selfTestOfferIsSuppressedOnUnlikelyDevices() {
+        val off = vibrantCustom.copy(settings = vibrantCustom.settings.copy(vibrant = VibrantPreference.OFF))
+        val c = ctx(DeviceTier.ENTRY, outlook = PerformanceOutlook.UNLIKELY, evidence = VibrantEvidence.UNVERIFIED)
+        assertEquals(listOf(RecommendationCode.ALL_GOOD), codes(AdaptiveRecommender.recommend(c, calmMemory, ThermalLevel.NORMAL, off)))
+    }
+
+    @Test fun poorObservedPerformanceStepsDownOneProfile() {
+        val c = ctx()
+        fun rec(kind: ProfileKind) = AdaptiveRecommender.recommend(c, calmMemory, ThermalLevel.NORMAL, active(kind, c), BenchmarkInsight.POOR_OBSERVED)
+            .single { it.code == RecommendationCode.BENCHMARK_POOR_OBSERVED }
+        assertEquals(ProfileKind.BALANCED, rec(ProfileKind.VISUAL_PRIORITY).suggestedProfile)
+        assertEquals(ProfileKind.PERFORMANCE, rec(ProfileKind.BALANCED).suggestedProfile)
+        assertEquals(ProfileKind.PERFORMANCE, rec(ProfileKind.CUSTOM).suggestedProfile)
+        assertEquals(null, rec(ProfileKind.PERFORMANCE).suggestedProfile)
+    }
+
+    @Test fun poorObservationSuppressesRaiseQualityOffer() {
+        val c = ctx(DeviceTier.HIGH)
+        val r = AdaptiveRecommender.recommend(c, calmMemory, ThermalLevel.NORMAL, active(ProfileKind.PERFORMANCE, c), BenchmarkInsight.POOR_OBSERVED)
+        assertFalse(RecommendationCode.CAN_RAISE_QUALITY in codes(r))
+    }
+
+    @Test fun goodObservationOffersVisualPriorityOnlyWhenCalmAndCapable() {
+        val c = ctx(DeviceTier.HIGH)
+        val good = BenchmarkInsight.GOOD_OBSERVED
+        val ok = AdaptiveRecommender.recommend(c, calmMemory, ThermalLevel.NORMAL, active(ProfileKind.BALANCED, c), good)
+        assertEquals(RecommendationCode.BENCHMARK_GOOD_OBSERVED, ok.single().code)
+        assertEquals(ProfileKind.VISUAL_PRIORITY, ok.single().suggestedProfile)
+        assertFalse(RecommendationCode.BENCHMARK_GOOD_OBSERVED in codes(
+            AdaptiveRecommender.recommend(c, calmMemory, ThermalLevel.HOT, active(ProfileKind.BALANCED, c), good)))
+        assertFalse(RecommendationCode.BENCHMARK_GOOD_OBSERVED in codes(
+            AdaptiveRecommender.recommend(c, mem(MemoryPressure.HIGH), ThermalLevel.NORMAL, active(ProfileKind.BALANCED, c), good)))
+        val weak = ctx(DeviceTier.LOW, outlook = PerformanceOutlook.UNCERTAIN)
+        assertFalse(RecommendationCode.BENCHMARK_GOOD_OBSERVED in codes(
+            AdaptiveRecommender.recommend(weak, calmMemory, ThermalLevel.NORMAL, active(ProfileKind.BALANCED, weak), good)))
+    }
+
+    @Test fun neutralInsightsChangeNothing() {
+        listOf(BenchmarkInsight.NOT_ENOUGH_DATA, BenchmarkInsight.MIXED).forEach {
+            val r = AdaptiveRecommender.recommend(ctx(), calmMemory, ThermalLevel.NORMAL, active(ProfileKind.BALANCED), it)
+            assertEquals(listOf(RecommendationCode.ALL_GOOD), codes(r))
+        }
     }
 
     @Test fun capableCalmDeviceOnPerformanceIsOfferedMoreQuality() {
