@@ -13,6 +13,14 @@ import java.util.UUID
  */
 enum class StutterLevel { NOT_RECORDED, NONE, SOME, MANY }
 
+/** Status Vibrant Visuals pada sesi, sebagaimana DILAPORKAN pengguna (Nexora tidak bisa membacanya dari Minecraft). */
+enum class TriState { UNKNOWN, ON, OFF }
+
+enum class LoadingBehavior { NOT_RECORDED, FAST, NORMAL, SLOW }
+
+/** Kemulusan subjektif menurut pengguna. Urutan enum = dari terburuk ke terbaik (kecuali NOT_RECORDED). */
+enum class Smoothness { NOT_RECORDED, UNPLAYABLE, CHOPPY, ACCEPTABLE, SMOOTH, VERY_SMOOTH }
+
 data class BenchmarkEntry(
     val id: String,
     val timeMillis: Long,
@@ -27,24 +35,47 @@ data class BenchmarkEntry(
     // ---- diukur Nexora saat sesi dihentikan (null bila tidak tersedia) ----
     val measuredThermalStatus: Int?,
     val measuredAvailableRamPercent: Int?,
+    // ---- ditambahkan di skema 2 (0.5.0); semuanya isian pengguna kecuali dinyatakan lain ----
+    /** Versi Minecraft yang dicatat pengguna (boleh diisi dari versi terpasang yang dibaca PackageManager). */
+    val minecraftVersion: String? = null,
+    val vibrantEnabled: TriState = TriState.UNKNOWN,
+    val renderDistance: Int? = null,
+    val resourcePacks: List<String> = emptyList(),
+    /** FPS tertinggi yang dilihat pengguna (opsional). Min/avg/max semuanya angka isian pengguna. */
+    val manualMaxFps: Int? = null,
+    val loading: LoadingBehavior = LoadingBehavior.NOT_RECORDED,
+    val smoothness: Smoothness = Smoothness.NOT_RECORDED,
 )
 
-enum class BenchmarkIssue { FPS_OUT_OF_RANGE, MIN_ABOVE_AVG, SESSION_OUT_OF_RANGE, NOTES_INVALID, NOTHING_RECORDED, PROFILE_INVALID, ID_INVALID }
+enum class BenchmarkIssue {
+    FPS_OUT_OF_RANGE, MIN_ABOVE_AVG, SESSION_OUT_OF_RANGE, NOTES_INVALID, NOTHING_RECORDED, PROFILE_INVALID, ID_INVALID,
+    MAX_BELOW_AVG, RENDER_DISTANCE_OUT_OF_RANGE, VERSION_INVALID, PACKS_INVALID,
+}
 
 object BenchmarkValidator {
     const val MAX_NOTES = 200
     const val MAX_SESSION_SECONDS = 24 * 3600
+    const val MAX_PACKS = 10
+    const val MAX_PACK_NAME = 60
+    val RENDER_DISTANCE_RANGE = 2..96
     private val ID_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
+    private val VERSION_REGEX = Regex("^\\d+(\\.\\d+){0,5}$")
 
     fun validate(e: BenchmarkEntry): List<BenchmarkIssue> {
         val out = mutableListOf<BenchmarkIssue>()
         if (!ID_REGEX.matches(e.id)) out += BenchmarkIssue.ID_INVALID
         if (e.profileId.isBlank() || e.profileId.length > 64 || e.profileName.isBlank() || e.profileName.length > 60) out += BenchmarkIssue.PROFILE_INVALID
-        listOfNotNull(e.manualAvgFps, e.manualMinFps).forEach { if (it !in 1..1000) { out += BenchmarkIssue.FPS_OUT_OF_RANGE; return@forEach } }
+        if (listOfNotNull(e.manualAvgFps, e.manualMinFps, e.manualMaxFps).any { it !in 1..1000 }) out += BenchmarkIssue.FPS_OUT_OF_RANGE
         if (e.manualAvgFps != null && e.manualMinFps != null && e.manualMinFps > e.manualAvgFps) out += BenchmarkIssue.MIN_ABOVE_AVG
+        if (e.manualMaxFps != null && listOfNotNull(e.manualAvgFps, e.manualMinFps).any { e.manualMaxFps < it }) out += BenchmarkIssue.MAX_BELOW_AVG
+        if (e.renderDistance != null && e.renderDistance !in RENDER_DISTANCE_RANGE) out += BenchmarkIssue.RENDER_DISTANCE_OUT_OF_RANGE
+        if (e.minecraftVersion != null && !VERSION_REGEX.matches(e.minecraftVersion)) out += BenchmarkIssue.VERSION_INVALID
+        if (e.resourcePacks.size > MAX_PACKS || e.resourcePacks.any { it.isBlank() || it.length > MAX_PACK_NAME || it.any(Char::isISOControl) } ||
+            e.resourcePacks.distinct().size != e.resourcePacks.size) out += BenchmarkIssue.PACKS_INVALID
         if (e.sessionSeconds != null && e.sessionSeconds !in 0..MAX_SESSION_SECONDS) out += BenchmarkIssue.SESSION_OUT_OF_RANGE
         if (e.notes.length > MAX_NOTES || e.notes.any { it.isISOControl() }) out += BenchmarkIssue.NOTES_INVALID
-        if (e.manualAvgFps == null && e.manualMinFps == null && e.stutter == StutterLevel.NOT_RECORDED && e.notes.isBlank()) out += BenchmarkIssue.NOTHING_RECORDED
+        if (e.manualAvgFps == null && e.manualMinFps == null && e.manualMaxFps == null && e.stutter == StutterLevel.NOT_RECORDED &&
+            e.smoothness == Smoothness.NOT_RECORDED && e.loading == LoadingBehavior.NOT_RECORDED && e.notes.isBlank()) out += BenchmarkIssue.NOTHING_RECORDED
         return out.distinct()
     }
 
@@ -78,7 +109,10 @@ class BenchmarkRepository(
             return@synchronized 0
         }
         val parsed = runCatching {
-            val arr = JSONObject(text).getJSONArray("entries")
+            val root = JSONObject(text)
+            // Skema lebih baru dari yang dikenal: jangan ditebak/ditimpa; berkas dicadangkan (lihat penanganan null di bawah).
+            require(root.optInt("schemaVersion", 1) in 1..SCHEMA_VERSION) { "skema benchmark tidak dikenal" }
+            val arr = root.getJSONArray("entries")
             var dropped = 0
             val list = mutableListOf<BenchmarkEntry>()
             for (i in 0 until arr.length()) {
@@ -118,7 +152,7 @@ class BenchmarkRepository(
     private fun commit(next: List<BenchmarkEntry>): BenchResult = try {
         val arr = JSONArray()
         next.forEach { arr.put(toJson(it)) }
-        store.write(JSONObject().put("schemaVersion", 1).put("entries", arr).toString())
+        store.write(JSONObject().put("schemaVersion", SCHEMA_VERSION).put("entries", arr).toString())
         items = next
         BenchResult.Ok
     } catch (e: IOException) {
@@ -127,6 +161,8 @@ class BenchmarkRepository(
 
     companion object {
         const val MAX_ENTRIES = 100
+        /** 1 = 0.4.0 (tanpa kolom konfigurasi), 2 = 0.5.0. Berkas skema 1 dibaca dengan nilai bawaan lalu ditulis ulang sebagai skema 2. */
+        const val SCHEMA_VERSION = 2
 
         fun toJson(e: BenchmarkEntry): JSONObject = JSONObject()
             .put("id", e.id).put("timeMillis", e.timeMillis).put("profileId", e.profileId).put("profileName", e.profileName)
@@ -136,15 +172,31 @@ class BenchmarkRepository(
             .put("stutter", e.stutter.name).put("notes", e.notes)
             .put("measuredThermalStatus", e.measuredThermalStatus ?: JSONObject.NULL)
             .put("measuredAvailableRamPercent", e.measuredAvailableRamPercent ?: JSONObject.NULL)
+            .put("minecraftVersion", e.minecraftVersion ?: JSONObject.NULL)
+            .put("vibrantEnabled", e.vibrantEnabled.name)
+            .put("renderDistance", e.renderDistance ?: JSONObject.NULL)
+            .put("resourcePacks", JSONArray().also { a -> e.resourcePacks.forEach { a.put(it) } })
+            .put("manualMaxFps", e.manualMaxFps ?: JSONObject.NULL)
+            .put("loading", e.loading.name)
+            .put("smoothness", e.smoothness.name)
 
         fun fromJson(o: JSONObject): BenchmarkEntry {
             fun optInt(k: String): Int? = if (!o.has(k) || o.isNull(k)) null else o.getInt(k)
+            fun optStr(k: String): String? = if (!o.has(k) || o.isNull(k)) null else o.getString(k)
+            // Nilai enum tak dikenal (mis. dari versi lebih baru) jatuh ke nilai "tidak dicatat", bukan membuang seluruh entri.
+            fun <T : Enum<T>> optEnum(k: String, values: Array<T>, default: T): T = optStr(k)?.let { n -> values.firstOrNull { it.name == n } } ?: default
+            val packs = o.optJSONArray("resourcePacks")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
             return BenchmarkEntry(
                 id = o.getString("id"), timeMillis = o.getLong("timeMillis"),
                 profileId = o.getString("profileId"), profileName = o.getString("profileName"),
                 sessionSeconds = optInt("sessionSeconds"), manualAvgFps = optInt("manualAvgFps"), manualMinFps = optInt("manualMinFps"),
                 stutter = StutterLevel.valueOf(o.getString("stutter")), notes = o.optString("notes", ""),
                 measuredThermalStatus = optInt("measuredThermalStatus"), measuredAvailableRamPercent = optInt("measuredAvailableRamPercent"),
+                minecraftVersion = optStr("minecraftVersion"),
+                vibrantEnabled = optEnum("vibrantEnabled", TriState.entries.toTypedArray(), TriState.UNKNOWN),
+                renderDistance = optInt("renderDistance"), resourcePacks = packs, manualMaxFps = optInt("manualMaxFps"),
+                loading = optEnum("loading", LoadingBehavior.entries.toTypedArray(), LoadingBehavior.NOT_RECORDED),
+                smoothness = optEnum("smoothness", Smoothness.entries.toTypedArray(), Smoothness.NOT_RECORDED),
             )
         }
     }
