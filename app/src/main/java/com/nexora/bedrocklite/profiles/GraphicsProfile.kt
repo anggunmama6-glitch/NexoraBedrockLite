@@ -4,6 +4,7 @@ import com.nexora.bedrocklite.compat.PerformanceOutlook
 import com.nexora.bedrocklite.compat.VibrantEvidence
 import com.nexora.bedrocklite.compat.allowsEnableRecommendation
 import com.nexora.bedrocklite.device.DeviceTier
+import com.nexora.bedrocklite.suitability.SuitabilityCategory
 import com.nexora.bedrocklite.device.GraphicsSupport
 
 enum class ProfileKind { BALANCED, PERFORMANCE, VISUAL_PRIORITY, CUSTOM }
@@ -31,6 +32,11 @@ data class DeviceContext(
     val outlook: PerformanceOutlook,
     /** Bukti dukungan Vibrant; hanya bukti "didukung" yang mengizinkan rekomendasi aktif. */
     val vibrantEvidence: VibrantEvidence,
+    /**
+     * Hasil analisis kelayakan untuk kondisi AWAL SESI (FRESH_SESSION), agar profil tidak berubah-ubah mengikuti suhu atau
+     * memori sesaat. Null = analisis belum tersedia; aturan lama berbasis [outlook] berlaku (kompatibel mundur).
+     */
+    val suitability: SuitabilityCategory? = null,
 )
 
 object BuiltInProfiles {
@@ -47,7 +53,7 @@ object BuiltInProfiles {
 
     private val DESCRIPTIONS: Map<ProfileKind, String> = mapOf(
         ProfileKind.BALANCED to "Frame pacing stabil dengan kualitas visual yang baik. Vibrant Visuals dipertahankan bila perangkat dan versi game mendukung.",
-        ProfileKind.PERFORMANCE to "Mengurangi beban grafis untuk stabilitas. Vibrant Visuals hanya disarankan pada perangkat yang sangat kuat.",
+        ProfileKind.PERFORMANCE to "Mengurangi beban grafis (jarak pandang dan efek ringan) untuk stabilitas. Vibrant Visuals tetap dipertahankan bila perangkat dinilai mampu; Nexora tidak mematikan apa pun otomatis.",
         ProfileKind.VISUAL_PRIORITY to "Mengutamakan kualitas visual untuk perangkat yang mampu. Tidak pernah menyarankan mode grafis yang tidak didukung perangkat.",
     )
 
@@ -66,6 +72,9 @@ object BuiltInProfiles {
     /** Batas "masuk akal" per kelas perangkat; dipakai validator untuk peringatan profil kustom. */
     fun maxRecommendedRenderDistance(tier: DeviceTier): Int = listOf(12, 16, 28, 48)[tier.ordinal]
     fun maxRecommendedTexture(tier: DeviceTier): Int = listOf(32, 64, 128, 256)[tier.ordinal]
+
+    /** Render distance bawaan untuk profil dan kelas perangkat (titik awal heuristik). */
+    fun renderDistanceFor(kind: ProfileKind, tier: DeviceTier): Int = RENDER_DISTANCE.getValue(kind)[tier.ordinal]
 
     fun idFor(kind: ProfileKind): String = when (kind) {
         ProfileKind.BALANCED -> BALANCED_ID
@@ -111,10 +120,30 @@ object BuiltInProfiles {
         create(ProfileKind.VISUAL_PRIORITY, ctx),
     )
 
+    /**
+     * Dengan hasil analisis kelayakan, Vibrant Visuals dipertahankan di SEMUA profil selama perangkat dinilai mampu,
+     * termasuk Performance (tidak dimatikan hanya karena namanya). Profil hanya menentukan seberapa condong ke visual.
+     * Mematikan Vibrant hanya disarankan bila analisis menilai tidak layak atau data tidak cukup.
+     */
+    private fun vibrantFromSuitability(kind: ProfileKind, tier: DeviceTier, c: SuitabilityCategory): VibrantPreference = when (c) {
+        SuitabilityCategory.NOT_RECOMMENDED, SuitabilityCategory.INSUFFICIENT_DATA -> VibrantPreference.OFF
+        SuitabilityCategory.BORDERLINE -> if (kind == ProfileKind.PERFORMANCE) VibrantPreference.OFF else VibrantPreference.FAVOR_PERFORMANCE
+        SuitabilityCategory.RECOMMENDED_WITH_ADJUSTMENTS -> when (kind) {
+            ProfileKind.VISUAL_PRIORITY -> VibrantPreference.FAVOR_VISUALS
+            else -> VibrantPreference.FAVOR_PERFORMANCE
+        }
+        SuitabilityCategory.RECOMMENDED -> when (kind) {
+            ProfileKind.VISUAL_PRIORITY -> VibrantPreference.FAVOR_VISUALS
+            ProfileKind.BALANCED -> if (tier == DeviceTier.HIGH) VibrantPreference.FAVOR_VISUALS else VibrantPreference.FAVOR_PERFORMANCE
+            else -> VibrantPreference.FAVOR_PERFORMANCE
+        }
+    }
+
     private fun vibrantFor(kind: ProfileKind, ctx: DeviceContext): VibrantPreference {
         // UNKNOWN/belum terverifikasi/data kurang tidak pernah diperlakukan sebagai dukungan.
         // OFF di sini berarti "tidak disarankan mengaktifkan", bukan klaim bahwa fitur tidak ada.
         if (!ctx.vibrantEvidence.allowsEnableRecommendation) return VibrantPreference.OFF
+        ctx.suitability?.let { return vibrantFromSuitability(kind, ctx.tier, it) }
         return when (kind) {
             ProfileKind.BALANCED -> when (ctx.outlook) {
                 PerformanceOutlook.LIKELY_SMOOTH ->
