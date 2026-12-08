@@ -49,6 +49,10 @@ class DeviceAnalyzer(private val context: Context) {
         val vulkanFeature = pm.systemAvailableFeatures
             ?.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }
         val vulkanLevel = vulkanFeature?.version ?: DeviceClassifier.NO_VULKAN
+        val vulkanVersion: Measured<Int> = pm.systemAvailableFeatures
+            ?.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
+            ?.let { Measured.Value(it.version) }
+            ?: Measured.Unavailable("Perangkat tidak mendeklarasikan versi Vulkan")
 
         val graphics = when {
             vulkanLevel >= 0 -> GraphicsSupport.VULKAN
@@ -69,10 +73,16 @@ class DeviceAnalyzer(private val context: Context) {
             Measured.Value(StatFs(Environment.getDataDirectory().path).availableBytes / MB)
         }.getOrElse { Measured.Unavailable("Penyimpanan tidak terbaca") }
 
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val thermal: Measured<Int> = if (Build.VERSION.SDK_INT >= 29) {
-            val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
             Measured.Value(power.currentThermalStatus)
         } else Measured.Unavailable("Perlu Android 10 ke atas")
+        val powerSave: Measured<Boolean> = Measured.Value(power.isPowerSaveMode)
+        val lowRam: Measured<Boolean> = Measured.Value(am.isLowRamDevice)
+        val perfClass: Measured<Int> = if (Build.VERSION.SDK_INT >= 31) {
+            Build.VERSION.MEDIA_PERFORMANCE_CLASS.takeIf { it > 0 }?.let { Measured.Value(it) }
+                ?: Measured.Unavailable("Perangkat tidak mendeklarasikan performance class")
+        } else Measured.Unavailable("Perlu Android 12 ke atas")
 
         // Renderer GPU tidak berubah selama proses hidup; hanya hasil sukses yang di-cache agar kegagalan dicoba ulang.
         val gpu: Measured<GpuInfo> = cachedGpu ?: gpuInspector.inspect().also { if (it is Measured.Value) cachedGpu = it }
@@ -109,6 +119,10 @@ class DeviceAnalyzer(private val context: Context) {
             thermalStatus = thermal,
             classification = classification,
             measuredAtMillis = System.currentTimeMillis(),
+            powerSaveMode = powerSave,
+            lowRamDevice = lowRam,
+            mediaPerformanceClass = perfClass,
+            vulkanApiVersionPacked = vulkanVersion,
         )
     }
 

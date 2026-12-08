@@ -20,4 +20,11 @@ data class DeviceCapabilityReport(
     val thermalStatus: Measured<Int>,
     val classification: DeviceClassification,
     val measuredAtMillis: Long,
+    // ---- ditambahkan di 0.5.0; bawaan Unavailable agar kode/tes lama tetap valid ----
+    val powerSaveMode: Measured<Boolean> = Measured.Unavailable("Tidak dibaca"),
+    val lowRamDevice: Measured<Boolean> = Measured.Unavailable("Tidak dibaca"),
+    /** Media performance class (Android 12+), dideklarasikan produsen; BUKAN ukuran performa grafis game. */
+    val mediaPerformanceClass: Measured<Int> = Measured.Unavailable("Tidak dibaca"),
+    /** Versi Vulkan terkemas dari fitur sistem FEATURE_VULKAN_HARDWARE_VERSION; null/Unavailable bila perangkat tidak mendeklarasikan. */
+    val vulkanApiVersionPacked: Measured<Int> = Measured.Unavailable("Tidak dibaca"),
 )
