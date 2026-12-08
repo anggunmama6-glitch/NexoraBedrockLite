@@ -1,9 +1,5 @@
 package com.nexora.bedrocklite.advisor
 
-import android.content.Context
-import android.os.Build
-import android.os.PowerManager
-
 enum class ThermalLevel { NORMAL, WARM, HOT, CRITICAL, UNKNOWN }
 
 data class ThermalEvent(val timeMillis: Long, val status: Int)
@@ -33,27 +29,4 @@ class ThermalTracker(capacity: Int = 50) {
     }
 
     fun events(): List<ThermalEvent> = history.snapshot()
-}
-
-/** Pendengar status termal resmi Android (API 29+). Hanya membaca; tidak mengubah frekuensi CPU/GPU. */
-class ThermalMonitor(private val context: Context, private val onStatus: (status: Int, timeMillis: Long) -> Unit) {
-    private var listener: PowerManager.OnThermalStatusChangedListener? = null
-
-    /** False bila perangkat di bawah Android 10 sehingga API termal tidak ada. */
-    fun start(): Boolean {
-        if (Build.VERSION.SDK_INT < 29 || listener != null) return Build.VERSION.SDK_INT >= 29
-        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val l = PowerManager.OnThermalStatusChangedListener { status -> onStatus(status, System.currentTimeMillis()) }
-        listener = l
-        power.addThermalStatusListener(context.mainExecutor, l)
-        onStatus(power.currentThermalStatus, System.currentTimeMillis())
-        return true
-    }
-
-    fun stop() {
-        if (Build.VERSION.SDK_INT < 29) return
-        val l = listener ?: return
-        (context.getSystemService(Context.POWER_SERVICE) as PowerManager).removeThermalStatusListener(l)
-        listener = null
-    }
 }

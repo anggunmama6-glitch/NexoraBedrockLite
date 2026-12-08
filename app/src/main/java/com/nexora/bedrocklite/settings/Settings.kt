@@ -1,6 +1,5 @@
 package com.nexora.bedrocklite.settings
 
-import android.content.SharedPreferences
 import com.nexora.bedrocklite.diagnostics.LogLevel
 
 interface KeyValueStore {
@@ -8,17 +7,6 @@ interface KeyValueStore {
     fun getBoolean(key: String, default: Boolean): Boolean
     /** Menulis semua pasangan sekaligus; nilai null menghapus kunci. */
     fun putAll(strings: Map<String, String?>, booleans: Map<String, Boolean>)
-}
-
-class SharedPrefsKeyValueStore(private val prefs: SharedPreferences) : KeyValueStore {
-    override fun getString(key: String): String? = prefs.getString(key, null)
-    override fun getBoolean(key: String, default: Boolean): Boolean = prefs.getBoolean(key, default)
-    override fun putAll(strings: Map<String, String?>, booleans: Map<String, Boolean>) {
-        prefs.edit().apply {
-            strings.forEach { (k, v) -> if (v == null) remove(k) else putString(k, v) }
-            booleans.forEach { (k, v) -> putBoolean(k, v) }
-        }.apply()
-    }
 }
 
 data class AppSettings(
