@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexora.bedrocklite.ResourcesViewModel
 import com.nexora.bedrocklite.UiState
+import com.nexora.bedrocklite.activeProfile
 import com.nexora.bedrocklite.analysis.AnalysisText
 import com.nexora.bedrocklite.compat.VibrantCompatState
 import com.nexora.bedrocklite.resources.PackImpactAnalyzer
