@@ -71,6 +71,7 @@ enum class Page(val label: String, val icon: ImageVector?) {
     Profiles("Profil", Icons.Filled.Settings),
     Perf("Performa", Icons.Filled.Notifications),
     More("Lainnya", Icons.Filled.Menu),
+    Vibrant("Analisis Vibrant Visuals", null),
     Compat("Kompatibilitas Minecraft", null),
     Resources("Sumber Daya & Penyimpanan", null),
     Diagnostics("Diagnostik", null),
@@ -138,6 +139,7 @@ fun NexoraRoot(vm: MainViewModel = viewModel()) {
                 Page.Profiles -> ProfilesScreen(state, profileActions)
                 Page.Perf -> PerformanceScreen(state, vm::sampleMemory, vm::selectProfile, benchmarkActions)
                 Page.More -> MoreScreen { page = it }
+                Page.Vibrant -> VibrantAnalysisScreen(state, vm::refresh, vm::setVibrantConfirmed)
                 Page.Compat -> CompatScreen(state, vm::refresh, vm::setVibrantConfirmed)
                 Page.Resources -> ResourcesScreen(state.activeProfile(), state.profileContext?.tier)
                 Page.Diagnostics -> DiagnosticsScreen()
@@ -152,6 +154,7 @@ fun NexoraRoot(vm: MainViewModel = viewModel()) {
 fun MoreScreen(onNavigate: (Page) -> Unit) {
     Title("Lainnya")
     listOf(
+        Page.Vibrant to "Kompatibilitas, kelayakan performa, termal, dan rekomendasi untuk Vibrant Visuals",
         Page.Compat to "Versi game, bukti dukungan Vibrant Visuals, dan database kompatibilitas",
         Page.Resources to "Resource pack dari folder pilihanmu, dan penyimpanan milik Nexora",
         Page.Diagnostics to "Riwayat peristiwa aplikasi, filter, dan ekspor log",

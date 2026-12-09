@@ -3,6 +3,20 @@
 Format: SemVer. Sumber tunggal versi: `gradle.properties` (`nexora.versionName`, `nexora.versionCode`).
 Semua entri berarti "versi **sumber**": belum ada build, tes, atau rilis terverifikasi (lihat TESTING.md).
 
+## [0.5.0]
+### Ditambahkan
+- Intelijen kompatibilitas Vibrant (7 status, versi-sadar, kesegaran bukti, penggabungan sumber, DB skema 3) dan analisis kelayakan performa terpisah (5 kategori, bukti, keyakinan, risiko, penyesuaian, informasi hilang).
+- Laporan bukti perangkat (sumber + keandalan), field baru: mode hemat daya, flag RAM rendah, media performance class, versi Vulkan.
+- Mesin rekomendasi modular 10 kelompok; panduan termal (status Android, bukan suhu); perkiraan dampak resource pack.
+- Benchmark manual skema 2 + migrasi, perbandingan sesi, ringkasan observasi; layar Compose "Analisis Vibrant Visuals" (Indonesia).
+- Peringatan validator profil `VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY`; profil Performance mempertahankan Vibrant bila perangkat dinilai mampu.
+- `tools/jvm-harness` (runner tiruan tanpa Gradle).
+### Diubah
+- Callback termal tidak lagi membaca SharedPreferences di main thread.
+- Versi 0.5.0 / kode 500.
+### Batasan
+- Kode Android/Compose belum dikompilasi dengan Gradle dan belum diuji di perangkat. Database kompatibilitas tetap kosong.
+
 ## [0.4.0] - batch 4
 ### Diperbaiki (temuan audit sebelumnya)
 - Vibrant Visuals berstatus UNKNOWN tidak lagi diperlakukan sebagai didukung. Rekomendasi aktif hanya diberikan pada bukti positif (`VibrantEvidence`).

@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Versi: 0.4.0
+Versi: 0.5.0
 
 Nexora Bedrock Lite adalah aplikasi Android terpisah (Kotlin, Jetpack Compose, satu modul `app`, paket per fitur). Minecraft resmi tidak
 dimodifikasi; Nexora hanya memakai API Android publik dan akses berkas yang diizinkan pengguna.
@@ -48,3 +48,19 @@ Tidak ada service latar; notifikasi termal hanya muncul saat proses Nexora hidup
 ## Batasan yang disengaja
 Tidak ada API resmi untuk: mengukur FPS Minecraft, membaca suhu derajat, mengubah pengaturan grafis Minecraft, atau kembali ke Nexora
 secara paksa dari Minecraft. Fitur-fitur itu tidak diimplementasikan dan tidak diklaim.
+
+## Tambahan 0.5.0
+| Paket | Tanggung jawab |
+|---|---|
+| `compat` (diperluas) | `CompatibilityIntelligence` -> `CompatibilityVerdict` (7 status, asal bukti, kesegaran, perlu-periksa-ulang), `CompatSources` (penggabungan sumber; konflik -> UNKNOWN), DB skema 3 (bukti wajib; skema 1-2 tetap terbaca) |
+| `suitability` | `VibrantSuitabilityAnalyzer`: kategori dari tabel aturan eksplisit (bukan skor), 3 kondisi (CURRENT/FRESH_SESSION/SUSTAINED), observasi menggeser maksimal satu langkah dan tidak melewati BLOCKER |
+| `advisor` (diperluas) | `ThermalGuidanceEngine` (status 0..6 -> Normal/Sedang/Serius/Kritis; API<29 = tidak tersedia; tidak pernah menyebut derajat), `ThermalMonitor` Android (listener API 29, idempoten) |
+| `recommend` | `RecommendationEngine` + 10 modul; invarian: tindakan menarget Minecraft selalu MANUAL |
+| `benchmark` (diperluas) | skema 2, migrasi dari 1, `SessionAnalysis` (perbandingan, faktor pengganggu, `VibrantObservations`, `ObservedTradeoff`) |
+| `resources` (diperluas) | `PackImpactAnalyzer`: empat lapis dipisah (ukuran, tekstur, perkiraan, dampak terukur = selalu kosong) |
+| `analysis` | `VibrantAnalysisAssembler` (dua tahap: core -> rekomendasi), `SuitabilityInputFactory`, `AnalysisText` |
+
+Ambang heuristik pack: sisi tekstur >256px = HIGH; 129..256 = MODERATE; <=128 = LOW; berkas >=150MB menaikkan LOW ke MODERATE; ukuran
+saja paling tinggi MODERATE. Ambang kelayakan: RAM <=2GB sangat bermasalah, 3GB bermasalah, 4GB netral, >=5GB baik; RAM tersedia <10% penghalang;
+status termal 2 = masalah, >=3 = penghalang; renderer perangkat lunak atau hanya GLES2 = penghalang. Semua ambang adalah heuristik Nexora, belum divalidasi pengukuran.
+Alur: `MainViewModel.withVibrantCore()` menghitung ulang analisis saat perangkat, termal, atau benchmark berubah; sumber tunggal `VibrantEvidence` lama diturunkan dari verdict.

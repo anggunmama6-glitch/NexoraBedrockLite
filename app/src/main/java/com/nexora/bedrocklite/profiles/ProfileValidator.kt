@@ -16,6 +16,7 @@ enum class IssueCode {
     VIBRANT_NOT_IN_VERSION,
     VIBRANT_UNVERIFIED,
     VIBRANT_INSUFFICIENT_DATA,
+    VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY,
     RENDER_DISTANCE_HIGH_FOR_DEVICE,
     TEXTURE_HIGH_FOR_DEVICE,
 }
@@ -56,6 +57,11 @@ object ProfileValidator {
                     VibrantEvidence.INSUFFICIENT_DATA -> warn(IssueCode.VIBRANT_INSUFFICIENT_DATA)
                     VibrantEvidence.SUPPORTED_VERIFIED, VibrantEvidence.SUPPORTED_USER_CONFIRMED -> Unit
                 }
+            }
+            // Analisis kelayakan (kondisi awal sesi) menilai perangkat tidak cocok untuk Vibrant, tetapi profil memintanya.
+            if (s.vibrant != VibrantPreference.OFF &&
+                (ctx.suitability == com.nexora.bedrocklite.suitability.SuitabilityCategory.NOT_RECOMMENDED)) {
+                warn(IssueCode.VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY)
             }
             if (rdValid && s.renderDistanceChunks > BuiltInProfiles.maxRecommendedRenderDistance(ctx.tier)) {
                 warn(IssueCode.RENDER_DISTANCE_HIGH_FOR_DEVICE)

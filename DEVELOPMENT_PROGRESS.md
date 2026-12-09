@@ -1,6 +1,6 @@
 # Development Progress
 
-Versi: 0.4.0
+Versi: 0.5.0
 
 ## Sinkronisasi repositori
 - Cabang: `main`. Remote: **tidak ada**. Push: **tidak pernah berhasil dilakukan**.
@@ -10,8 +10,8 @@ Versi: 0.4.0
   Hanya HEAD yang diharapkan utuh; commit antara tidak dijamin bisa dikompilasi sendiri-sendiri.
 
 ## Status verifikasi (baca ini dulu)
-- Tes ditulis: **274**. Tes dieksekusi: **0**. Lulus: **0**. Gagal: **0**. Tidak dieksekusi: **274**.
-- Kode **belum pernah dikompilasi** (tanpa kotlinc/Gradle). Error kompilasi kecil mungkin ada, terutama di Compose/Android API.
+- Tes ditulis: **465**. Dieksekusi di harness JVM tiruan (bukan Gradle/JUnit asli): **465**, lulus **465**, gagal **0**.
+- Kompilasi: logika murni (subset tanpa android/ui) dikompilasi dengan kotlinc 2.5.0. Kode Android + Compose (ViewModel, UI, EGL, DeviceAnalyzer, ThermalMonitor, notifikasi, SAF): **IMPLEMENTED / NOT_VERIFIED** (belum dikompilasi, belum diuji di perangkat).
 - Yang dijalankan: `tools/static_audit.py` (kurung, import internal, nama tes ganda) dan `tools/check_version.py`. Bukan bukti kompilasi.
 - Telaah manual dilakukan terhadap: seluruh logika tes, MainViewModel, alur nullability/coroutine pada ViewModel baru, dan keterhubungan UI-ViewModel.
 
@@ -52,3 +52,14 @@ Versi: 0.4.0
 1. Pemilik menjalankan `./gradlew :app:testDebugUnitTest` dan melaporkan error kompilasi/tes merah; perbaiki semuanya sebelum fitur baru.
 2. Setelah build bisa jalan: uji di perangkat nyata alur GPU (halaman Perangkat), pilih folder pack (Sumber Daya), notifikasi uji (Pengaturan).
 3. Isi `compat_db.json` hanya dari catatan rilis resmi (lihat docs/COMPATIBILITY_DATA.md).
+
+## Status 0.5.0 per komponen
+| Komponen | Label |
+|---|---|
+| Kompatibilitas, kelayakan, rekomendasi, termal (logika), benchmark, dampak pack, validator, assembler | IMPLEMENTED + UNIT_TESTED (harness tiruan) + COMPILED (kotlinc, subset murni) |
+| DeviceAnalyzer (field baru), AndroidThermalMonitor, MainViewModel, semua Compose UI incl. VibrantAnalysisScreen | IMPLEMENTED, NOT_VERIFIED |
+| Semua hal yang butuh perangkat fisik (EGL, SAF, notifikasi, listener termal, nilai MEDIA_PERFORMANCE_CLASS) | NOT_VERIFIED; DEVICE_VERIFIED: tidak ada |
+| Pengukuran FPS Minecraft, suhu derajat, perubahan otomatis pengaturan Minecraft | NOT_SUPPORTED (tidak ada API resmi) |
+
+Sisa pekerjaan: kompilasi Gradle + perbaikan error; uji perangkat; isi `compat_db.json` dari sumber resmi; analisis resource pack lebih dalam (duplikat CRC, deteksi zip-bomb, pemindaian folder pack) belum dibuat; tes persistensi migrasi profil tambahan.
+Git: tidak ada remote; tidak ada push.

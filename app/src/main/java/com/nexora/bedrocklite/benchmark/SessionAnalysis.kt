@@ -19,6 +19,13 @@ data class SessionComparison(
     val userEnteredOnly: Boolean = true,
 )
 
+/** Isian formulir benchmark manual (semuanya dari pengguna). */
+data class BenchmarkForm(
+    val avgFps: Int?, val minFps: Int?, val maxFps: Int?, val stutter: StutterLevel, val notes: String,
+    val minecraftVersion: String?, val vibrant: TriState, val renderDistance: Int?, val resourcePacks: List<String>,
+    val loading: LoadingBehavior, val smoothness: Smoothness,
+)
+
 object SessionAnalysis {
     const val LONG_SESSION_SECONDS = 20 * 60
     private const val SESSION_LENGTH_RATIO = 2.0

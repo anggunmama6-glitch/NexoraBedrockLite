@@ -309,6 +309,7 @@ private fun issueText(c: IssueCode) = when (c) {
     IssueCode.VIBRANT_NOT_IN_VERSION -> "Vibrant Visuals tidak tersedia di versi Minecraft terpasang."
     IssueCode.VIBRANT_UNVERIFIED -> "Dukungan Vibrant Visuals belum terverifikasi untuk versi ini; Nexora tidak bisa memastikan opsinya ada."
     IssueCode.VIBRANT_INSUFFICIENT_DATA -> "Data perangkat belum cukup untuk menilai Vibrant Visuals."
+    IssueCode.VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY -> "Analisis kelayakan menilai perangkat ini kurang cocok untuk Vibrant Visuals. Lihat halaman Analisis Vibrant."
     IssueCode.RENDER_DISTANCE_HIGH_FOR_DEVICE -> "Render distance tinggi untuk kelas perangkat ini; bisa menurunkan FPS."
     IssueCode.TEXTURE_HIGH_FOR_DEVICE -> "Resolusi tekstur tinggi untuk kelas perangkat ini; bisa memakan banyak RAM."
 }

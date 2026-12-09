@@ -121,4 +121,16 @@ class ProfileValidatorTest {
         assertEquals(1, found.count { it == IssueCode.RENDER_DISTANCE_OUT_OF_RANGE })
         assertFalse(IssueCode.RENDER_DISTANCE_HIGH_FOR_DEVICE in found)
     }
+
+    @Test fun suitabilityNotRecommendedWarnsOnlyWhenVibrantRequested() {
+        val base = ctx(evidence = VibrantEvidence.SUPPORTED_VERIFIED)
+        val bad = base.copy(suitability = com.nexora.bedrocklite.suitability.SuitabilityCategory.NOT_RECOMMENDED)
+        val ok = base.copy(suitability = com.nexora.bedrocklite.suitability.SuitabilityCategory.RECOMMENDED)
+        val on = customProfile().copy(settings = customProfile().settings.copy(vibrant = VibrantPreference.FAVOR_VISUALS))
+        assertTrue(IssueCode.VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY in codes(on, bad))
+        assertFalse(IssueCode.VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY in codes(on, ok))
+        assertFalse(IssueCode.VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY in codes(on, base))
+        val off = customProfile().copy(settings = customProfile().settings.copy(vibrant = VibrantPreference.OFF))
+        assertFalse(IssueCode.VIBRANT_NOT_RECOMMENDED_BY_SUITABILITY in codes(off, bad))
+    }
 }

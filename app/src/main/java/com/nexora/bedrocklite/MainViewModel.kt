@@ -15,6 +15,9 @@ import com.nexora.bedrocklite.advisor.ThermalEvent
 import com.nexora.bedrocklite.advisor.ThermalLevel
 import com.nexora.bedrocklite.advisor.ThermalMonitor
 import com.nexora.bedrocklite.advisor.ThermalTracker
+import com.nexora.bedrocklite.analysis.VibrantAnalysis
+import com.nexora.bedrocklite.analysis.VibrantAnalysisAssembler
+import com.nexora.bedrocklite.analysis.VibrantCore
 import com.nexora.bedrocklite.benchmark.BenchResult
 import com.nexora.bedrocklite.benchmark.BenchmarkAnalysis
 import com.nexora.bedrocklite.benchmark.BenchmarkEntry
@@ -75,7 +78,29 @@ data class UiState(
     val benchmarkSessionStartMillis: Long? = null,
     val benchmarkFeedback: BenchFeedback? = null,
     val compatDbDropped: Int = 0,
+    /** Hasil analisis kompatibilitas + kelayakan Vibrant (sumber tunggal untuk ctx profil dan layar Analisis Vibrant). */
+    val vibrantCore: VibrantCore? = null,
+    val vibrantConfirmedVersion: String? = null,
 )
+
+/** Menghitung ulang analisis Vibrant dari data yang sudah ada (murni, ringan). Dipanggil setiap input analisis berubah. */
+internal fun UiState.withVibrantCore(nowMillis: Long = System.currentTimeMillis(), today: java.time.LocalDate = java.time.LocalDate.now()): UiState {
+    val d = device ?: return this
+    val core = VibrantAnalysisAssembler.core(d, install, database, today, vibrantConfirmedVersion, thermalStatus, thermalEvents, benchmarkEntries, nowMillis)
+    return copy(
+        vibrantCore = core,
+        profileContext = profileContext?.copy(vibrantEvidence = core.legacyEvidence, suitability = core.suitability.freshSession.category),
+        compat = compat?.copy(vibrantEvidence = core.legacyEvidence),
+    )
+}
+
+/** Rekomendasi modular untuk profil aktif. Dipanggil dari UI dengan remember(...) agar tidak dihitung ulang setiap recomposition. */
+fun UiState.vibrantAnalysis(packFacts: com.nexora.bedrocklite.recommend.ResourcePackFacts?): VibrantAnalysis? {
+    val core = vibrantCore ?: return null
+    val d = device ?: return null
+    val profile = activeProfile() ?: return null
+    return VibrantAnalysisAssembler.recommend(core, d, profile, packFacts)
+}
 
 enum class BenchFeedback { SAVED, DELETED, CLEARED, INVALID, STORAGE_FAILED, NOT_FOUND }
 
@@ -86,6 +111,9 @@ data class BenchmarkDraft(
     val availableRamPercent: Int?,
     val profileId: String,
     val profileName: String,
+    /** Nilai awal formulir dari data yang sudah diketahui; pengguna boleh mengubahnya. */
+    val minecraftVersion: String? = null,
+    val profileRenderDistance: Int? = null,
 )
 
 fun UiState.memoryAssessment(): MemoryAssessment {
@@ -129,15 +157,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val thermalMonitor = ThermalMonitor(app) { status, time ->
         val changed = thermalTracker.onStatus(status, time)
-        _state.update { it.copy(thermalStatus = thermalTracker.currentStatus, thermalEvents = thermalTracker.events()) }
+        _state.update { it.copy(thermalStatus = thermalTracker.currentStatus, thermalEvents = thermalTracker.events()).withVibrantCore() }
         if (changed) {
             val level = ThermalAdvisor.level(status)
             diag.log(if (level == ThermalLevel.HOT || level == ThermalLevel.CRITICAL) LogLevel.WARN else LogLevel.INFO, LogCategory.THERMAL, "Status termal berubah: $status ($level)")
-            val settings = nexora.settingsRepository.load()
-            val notice = nexora.thermalPolicy.decide(level, time, settings.thermalNotifications, settings.thermalRecoveryNotifications)
-            if (notice != null) {
-                val posted = nexora.thermalNotifier.notify(notice)
-                diag.log(if (posted) LogLevel.INFO else LogLevel.WARN, LogCategory.THERMAL, "Notifikasi $notice ${if (posted) "diposting" else "tidak diposting (izin/pengaturan notifikasi)"}")
+            // Pembacaan pengaturan (SharedPreferences) dan notifikasi dilakukan di luar main thread.
+            viewModelScope.launch(Dispatchers.IO) {
+                val settings = nexora.settingsRepository.load()
+                val notice = nexora.thermalPolicy.decide(level, time, settings.thermalNotifications, settings.thermalRecoveryNotifications)
+                if (notice != null) {
+                    val posted = nexora.thermalNotifier.notify(notice)
+                    diag.log(if (posted) LogLevel.INFO else LogLevel.WARN, LogCategory.THERMAL, "Notifikasi $notice ${if (posted) "diposting" else "tidak diposting (izin/pengaturan notifikasi)"}")
+                }
             }
         }
     }
@@ -156,7 +187,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             diag.log(if (report.recoveredFromCorruption) LogLevel.WARN else LogLevel.INFO, LogCategory.PROFILE,
                 "Profil dimuat: dipulihkan=${report.recoveredFromCorruption}, dibuang=${report.droppedProfiles}")
             if (benchDropped > 0) diag.w(LogCategory.BENCHMARK, "$benchDropped catatan benchmark tidak valid dibuang")
-            _state.update { it.copy(profiles = manager.state(), profileLoad = report, benchmarkEntries = nexora.benchmarkRepository.entries()) }
+            _state.update { it.copy(profiles = manager.state(), profileLoad = report, benchmarkEntries = nexora.benchmarkRepository.entries()).withVibrantCore() }
             doRefresh()
         }
     }
@@ -180,7 +211,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 benchmarkEntries = it.benchmarkEntries,
                 benchmarkSessionStartMillis = it.benchmarkSessionStartMillis,
                 benchmarkFeedback = it.benchmarkFeedback,
-            )
+            ).withVibrantCore()
         }
         logRefresh()
         firstRefreshDone = true
@@ -232,16 +263,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun draft(seconds: Int?): BenchmarkDraft? {
         val s = _state.value
         val profile = s.activeProfile() ?: return null
-        return BenchmarkDraft(seconds, s.thermalStatus, s.memoryAssessment().availablePercent, profile.id, profile.name)
+        return BenchmarkDraft(seconds, s.thermalStatus, s.memoryAssessment().availablePercent, profile.id, profile.name, s.install?.versionName, profile.settings.renderDistanceChunks)
     }
 
-    fun saveBenchmark(d: BenchmarkDraft, avgFps: Int?, minFps: Int?, stutter: StutterLevel, notes: String) {
+    fun saveBenchmark(d: BenchmarkDraft, f: com.nexora.bedrocklite.benchmark.BenchmarkForm) {
         viewModelScope.launch {
             val entry = BenchmarkEntry(
                 id = nexora.benchmarkRepository.nextId(), timeMillis = System.currentTimeMillis(),
                 profileId = d.profileId, profileName = d.profileName, sessionSeconds = d.seconds,
-                manualAvgFps = avgFps, manualMinFps = minFps, stutter = stutter, notes = notes.trim(),
+                manualAvgFps = f.avgFps, manualMinFps = f.minFps, stutter = f.stutter, notes = f.notes.trim(),
                 measuredThermalStatus = d.thermalStatus, measuredAvailableRamPercent = d.availableRamPercent,
+                minecraftVersion = f.minecraftVersion, vibrantEnabled = f.vibrant, renderDistance = f.renderDistance,
+                resourcePacks = f.resourcePacks, manualMaxFps = f.maxFps, loading = f.loading, smoothness = f.smoothness,
             )
             val result = withContext(Dispatchers.IO) { nexora.benchmarkRepository.add(entry) }
             benchmarkResult(result, BenchFeedback.SAVED)
@@ -266,7 +299,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             BenchResult.NotFound -> BenchFeedback.NOT_FOUND
         }
         diag.log(if (feedback == ok) LogLevel.INFO else LogLevel.WARN, LogCategory.BENCHMARK, "Benchmark manual: $feedback")
-        _state.update { it.copy(benchmarkEntries = nexora.benchmarkRepository.entries(), benchmarkFeedback = feedback) }
+        _state.update { it.copy(benchmarkEntries = nexora.benchmarkRepository.entries(), benchmarkFeedback = feedback).withVibrantCore() }
     }
 
     /** Dipanggil berkala hanya saat halaman Performa terlihat, agar Nexora tetap ringan. */
@@ -398,6 +431,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             databaseError = parsed.exceptionOrNull()?.message,
             compatDbDropped = db.droppedUnsourcedClaims,
             profileContext = ctx,
+            vibrantConfirmedVersion = confirmed,
         )
     }
 }

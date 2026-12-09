@@ -200,6 +200,17 @@ private fun PackCard(
             is Measured.Value -> InfoRow("Resolusi tekstur (perkiraan)", "${r.value}px", "Median sampel tekstur blok, bukan jaminan")
             is Measured.Unavailable -> InfoRow("Resolusi tekstur", "Tidak terdeteksi", r.reason)
         }
+        run {
+            val a = com.nexora.bedrocklite.resources.PackImpactAnalyzer.assess(p)
+            val label = when (a.estimatedImpact) {
+                com.nexora.bedrocklite.resources.PackImpact.LOW -> "Rendah"
+                com.nexora.bedrocklite.resources.PackImpact.MODERATE -> "Sedang"
+                com.nexora.bedrocklite.resources.PackImpact.HIGH -> "Tinggi"
+                com.nexora.bedrocklite.resources.PackImpact.UNKNOWN -> "Tidak diketahui"
+            }
+            InfoRow("Perkiraan dampak (heuristik Nexora)", label, a.reason)
+            InfoRow("Dampak terukur saat bermain", "Tidak diukur", "Nexora tidak bisa mengukurnya; gunakan benchmark manual")
+        }
         if (profile != null && tier != null) {
             when (PackAnalysis.suitability(p.resolutionOrNull, profile.settings.maxTextureResolution, tier)) {
                 Suitability.FITS -> Text("Sesuai profil \"${profile.name}\" dan kelas perangkat.", color = NeonCyan, fontSize = 12.sp)
